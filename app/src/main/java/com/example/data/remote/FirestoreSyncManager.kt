@@ -6,7 +6,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.util.Log
-import com.example.R
 import com.example.data.local.*
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -38,6 +37,22 @@ data class SyncStatusUi(
     val lastError: String? = null
 )
 
+private const val FALLBACK_FIRESTORE_DB_ID =
+    "ai-studio-android-aravalli-c62cc3d0-fc67-41ab-ad7e-cc674a3e1350"
+
+private fun resolveFirestoreDatabaseId(appContext: Context): String {
+    val resId = appContext.resources.getIdentifier(
+        "firestore_database_id",
+        "string",
+        appContext.packageName
+    )
+    return if (resId != 0) {
+        appContext.getString(resId).ifBlank { FALLBACK_FIRESTORE_DB_ID }
+    } else {
+        FALLBACK_FIRESTORE_DB_ID
+    }
+}
+
 class FirestoreSyncManager(
     private val context: Context,
     private val database: AravalliDatabase,
@@ -47,9 +62,7 @@ class FirestoreSyncManager(
     constructor(context: Context, database: AravalliDatabase) : this(
         context = context.applicationContext,
         database = database,
-        firestore = FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        firestore = FirebaseFirestore.getInstance(resolveFirestoreDatabaseId(context.applicationContext))
     )
 
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
