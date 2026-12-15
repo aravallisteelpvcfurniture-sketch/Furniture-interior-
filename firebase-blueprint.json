@@ -1,0 +1,298 @@
+{
+  "entities": {
+    "ShopSettings": {
+      "title": "ShopSettings",
+      "description": "Shop profile, role PIN hash, and language preferences for Aravalli Steel PVC Furniture.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "shopName": { "type": "string" },
+        "shopLocation": { "type": "string" },
+        "shopPhone": { "type": "string" },
+        "gstNumber": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "ownerPinHash": { "type": "string" },
+        "staffEnabled": { "type": "boolean" },
+        "language": { "type": "string", "enum": ["en", "hi"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "shopName", "shopLocation", "ownerName", "ownerPinHash", "staffEnabled", "language", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer directory record for billing and Udhar Khata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "notes": { "type": "string" },
+        "openingBalance": { "type": "number" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "phone", "address", "notes", "openingBalance", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Customer invoice and sale record with line items.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "saleDateMillis": { "type": "integer" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dueAmount": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["CASH", "UPI", "BANK", "CREDIT"] },
+        "notes": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "invoiceNumber", "customerId", "customerName", "customerPhone", "saleDateMillis", "items", "subtotal", "discount", "gstPercent", "gstAmount", "totalAmount", "paidAmount", "dueAmount", "paymentMode", "notes", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Customer Len-Den payment received or given.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "saleId": { "type": "string" },
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["RECEIVED", "GIVEN"] },
+        "mode": { "type": "string", "enum": ["CASH", "UPI", "BANK", "CHEQUE"] },
+        "dateMillis": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "customerId", "customerName", "saleId", "amount", "type", "mode", "dateMillis", "note", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Material purchase or shop operating expense.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["PURCHASE", "EXPENSE"] },
+        "category": { "type": "string" },
+        "vendorName": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["CASH", "UPI", "BANK", "CREDIT"] },
+        "dateMillis": { "type": "integer" },
+        "note": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "entryType", "category", "vendorName", "amount", "paymentMode", "dateMillis", "note", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "Staff": {
+      "title": "Staff",
+      "description": "Shop employee record for attendance and payroll.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string" },
+        "dailyWage": { "type": "number" },
+        "monthlySalary": { "type": "number" },
+        "active": { "type": "boolean" },
+        "joinedDateMillis": { "type": "integer" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "phone", "role", "dailyWage", "monthlySalary", "active", "joinedDateMillis", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Daily staff attendance, overtime, and advance record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "staffId": { "type": "string" },
+        "staffName": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "status": { "type": "string", "enum": ["PRESENT", "HALF_DAY", "ABSENT", "LEAVE"] },
+        "overtimeHours": { "type": "number" },
+        "advancePaid": { "type": "number" },
+        "note": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "staffId", "staffName", "dateKey", "status", "overtimeHours", "advancePaid", "note", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "CarpenterWork": {
+      "title": "CarpenterWork",
+      "description": "Carpenter work contract, Sq.Ft calculation, and payout hisab.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "carpenterName": { "type": "string" },
+        "phone": { "type": "string" },
+        "customerName": { "type": "string" },
+        "workDescription": { "type": "string" },
+        "workType": { "type": "string", "enum": ["SQFT", "FIXED", "DAILY"] },
+        "quantityOrSqft": { "type": "number" },
+        "rate": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dateMillis": { "type": "integer" },
+        "status": { "type": "string", "enum": ["IN_PROGRESS", "COMPLETED"] },
+        "note": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "carpenterName", "phone", "customerName", "workDescription", "workType", "quantityOrSqft", "rate", "totalAmount", "paidAmount", "dateMillis", "status", "note", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "Measurement": {
+      "title": "Measurement",
+      "description": "Steel Railing and Aluminium Glass Balcony measurement and cost estimate.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string", "enum": ["STEEL_RAILING", "ALUMINIUM_GLASS_BALCONY"] },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "siteLocation": { "type": "string" },
+        "materialSpec": { "type": "string" },
+        "lengthFt": { "type": "number" },
+        "heightFt": { "type": "number" },
+        "quantity": { "type": "integer" },
+        "totalAreaOrRft": { "type": "number" },
+        "rate": { "type": "number" },
+        "extraCharges": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "dateMillis": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "customerName", "customerPhone", "siteLocation", "materialSpec", "lengthFt", "heightFt", "quantity", "totalAreaOrRft", "rate", "extraCharges", "totalAmount", "dateMillis", "notes", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "PVC Furniture, Steel Railing, and Interior product catalog item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "finish": { "type": "string" },
+        "dimensions": { "type": "string" },
+        "pricePerUnit": { "type": "number" },
+        "unit": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "description": { "type": "string" },
+        "inStock": { "type": "boolean" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "category", "finish", "dimensions", "pricePerUnit", "unit", "imageKey", "description", "inStock", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    },
+    "InteriorEstimate": {
+      "title": "InteriorEstimate",
+      "description": "Modular Kitchen and full home interior estimate quotation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "estimateNumber": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "projectType": { "type": "string", "enum": ["MODULAR_KITCHEN", "FULL_INTERIOR", "WARDROBE_TV"] },
+        "layoutType": { "type": "string" },
+        "materialGrade": { "type": "string" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "dateMillis": { "type": "integer" },
+        "status": { "type": "string", "enum": ["DRAFT", "APPROVED", "CONVERTED"] },
+        "notes": { "type": "string" },
+        "createdAtMillis": { "type": "integer" },
+        "updatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "estimateNumber", "customerName", "customerPhone", "projectType", "layoutType", "materialGrade", "items", "subtotal", "discount", "gstPercent", "totalAmount", "dateMillis", "status", "notes", "createdAtMillis", "updatedAtMillis", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/shop_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ShopSettings" },
+      "description": "Per-account shop settings, PIN hash, and language config."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer directory and opening balances."
+    },
+    "/users/{userId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Customer bills and sales records."
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Len-Den payment receipts and payouts."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Material purchases and operating expenses."
+    },
+    "/users/{userId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/Staff" },
+      "description": "Staff roster and salary details."
+    },
+    "/users/{userId}/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/Attendance" },
+      "description": "Daily staff attendance records."
+    },
+    "/users/{userId}/carpenter_works/{workId}": {
+      "schema": { "$ref": "#/entities/CarpenterWork" },
+      "description": "Carpenter work job cards and payouts."
+    },
+    "/users/{userId}/measurements/{measurementId}": {
+      "schema": { "$ref": "#/entities/Measurement" },
+      "description": "Steel railing and aluminium glass balcony measurements."
+    },
+    "/users/{userId}/catalog_items/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "PVC furniture and steel product catalog."
+    },
+    "/users/{userId}/interior_estimates/{estimateId}": {
+      "schema": { "$ref": "#/entities/InteriorEstimate" },
+      "description": "Modular kitchen and interior work estimates."
+    }
+  }
+}

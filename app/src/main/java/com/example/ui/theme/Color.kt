@@ -1,0 +1,43 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Aravalli Steel PVC Furniture — Industrial Craft & Luxury Interior Palette
+val AravalliNavy = Color(0xFF0F2942)
+val AravalliNavyDark = Color(0xFF091B2C)
+val AravalliNavyContainer = Color(0xFFD6E4F3)
+val OnAravalliNavyContainer = Color(0xFF0A2036)
+
+val CopperBrass = Color(0xFFC8752D)
+val CopperBrassLight = Color(0xFFE69D55)
+val CopperContainer = Color(0xFFFFE5CF)
+val OnCopperContainer = Color(0xFF472404)
+
+val BrushedSteel = Color(0xFF475B6E)
+val SteelContainer = Color(0xFFDDE6EE)
+val OnSteelContainer = Color(0xFF1A2B3C)
+
+val AlabasterCanvas = Color(0xFFF6F4EF)
+val SurfaceWhite = Color(0xFFFFFFFF)
+val SurfaceVariantWarm = Color(0xFFECE8E0)
+val OutlineSubtle = Color(0xFFD5CFC3)
+val TextPrimaryInk = Color(0xFF131D27)
+val TextSecondaryInk = Color(0xFF526170)
+
+// Semantic Accounting Colors
+val CreditGreen = Color(0xFF15803D)
+val CreditGreenBg = Color(0xFFDCFCE7)
+val UdharRed = Color(0xFFC62828)
+val UdharRedBg = Color(0xFFFEE2E2)
+val ExpenseAmber = Color(0xFFB45309)
+val ExpenseAmberBg = Color(0xFFFEF3C7)
+val SyncOnlineTeal = Color(0xFF0F766E)
+val SyncOnlineBg = Color(0xFFCCFBF1)
+
+// Dark Theme Palette
+val DarkCanvas = Color(0xFF0B1520)
+val DarkSurface = Color(0xFF122131)
+val DarkSurfaceHigh = Color(0xFF1A2E44)
+val DarkOutline = Color(0xFF2D4359)
+val DarkTextPrimary = Color(0xFFF2F5F8)
+val DarkTextSecondary = Color(0xFFA7B8C8)
