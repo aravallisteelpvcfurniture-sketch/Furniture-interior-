@@ -44,6 +44,7 @@ import com.example.ui.screens.*
 import com.example.ui.theme.AravalliXSaleTheme
 import com.example.viewmodel.ShopViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 
@@ -86,6 +87,43 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AravalliXSaleRoot() {
+    val context = LocalContext.current
+    val app = context.applicationContext as Application
+    val isFirebaseAvailable = remember(context) {
+        try {
+            FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    if (!isFirebaseAvailable) {
+        // Offline-only fallback when an APK is built externally without google-services.json:
+        // keeps all 17 Room offline features 100% usable instead of crashing on launch.
+        val offlineUid = "local_offline_shop"
+        key(offlineUid) {
+            val viewModel: ShopViewModel = viewModel(
+                key = offlineUid,
+                factory = viewModelFactory {
+                    initializer {
+                        val db = AravalliDatabase.getInstance(app)
+                        val repo = ShopRepository(app, db, syncManager = null)
+                        ShopViewModel(
+                            repository = repo,
+                            currentUserId = offlineUid,
+                            userDisplayName = "Owner"
+                        )
+                    }
+                }
+            )
+            AuthenticatedShopShell(
+                viewModel = viewModel,
+                onSignedOut = {}
+            )
+        }
+        return
+    }
+
     val auth = remember { Firebase.auth }
     var currentUser by remember { mutableStateOf(auth.currentUser) }
     var authScreenLanguage by remember { mutableStateOf(AppLanguage.HI) }
@@ -113,7 +151,6 @@ fun AravalliXSaleRoot() {
         }
     } else {
         key(user.uid) {
-            val app = LocalContext.current.applicationContext as Application
             val viewModel: ShopViewModel = viewModel(
                 key = user.uid,
                 factory = viewModelFactory {

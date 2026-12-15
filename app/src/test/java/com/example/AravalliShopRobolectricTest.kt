@@ -202,4 +202,11 @@ class AravalliShopRobolectricTest {
         val formatted = com.example.util.formatRupees(125000.0)
         assertTrue("Expected rupee symbol in $formatted", formatted.contains("₹") || formatted.contains("1,25,000"))
     }
+
+    @Test
+    fun `MainActivity launches cleanly without crashing`() {
+        val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertNotNull(controller.get())
+        controller.pause().stop().destroy()
+    }
 }

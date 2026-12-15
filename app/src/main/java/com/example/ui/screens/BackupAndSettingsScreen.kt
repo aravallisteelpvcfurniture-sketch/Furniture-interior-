@@ -31,6 +31,7 @@ import com.example.ui.theme.*
 import com.example.util.formatDateTime
 import com.example.viewmodel.ShopViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 
@@ -49,7 +50,9 @@ fun BackupAndSettingsScreen(
     val language by viewModel.language.collectAsStateWithLifecycle()
     val shop by viewModel.shopSettings.collectAsStateWithLifecycle()
 
-    val currentUser = remember { Firebase.auth.currentUser }
+    val currentUser = remember(context) {
+        if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth.currentUser else null
+    }
     var showOwnerPinDialog by remember { mutableStateOf(false) }
 
     // Shop Profile editable fields
@@ -421,27 +424,29 @@ fun BackupAndSettingsScreen(
             }
         }
 
-        // 6. Sign Out Button
-        item {
-            OutlinedButton(
-                onClick = {
-                    signOutFromGoogle(
-                        credentialManager = credentialManager,
-                        scope = scope,
-                        onBeforeSignOut = { viewModel.stopSyncBeforeSignOut() },
-                        onSignOutComplete = onSignedOut
-                    )
-                },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(52.dp).testTag("sign_out_button")
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = s.signOut)
-                Spacer(Modifier.width(8.dp))
-                Text(s.signOut, fontWeight = FontWeight.SemiBold)
+        // 6. Sign Out Button (shown when authenticated with Firebase)
+        if (currentUser != null) {
+            item {
+                OutlinedButton(
+                    onClick = {
+                        signOutFromGoogle(
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            onBeforeSignOut = { viewModel.stopSyncBeforeSignOut() },
+                            onSignOutComplete = onSignedOut
+                        )
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("sign_out_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = s.signOut)
+                    Spacer(Modifier.width(8.dp))
+                    Text(s.signOut, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(24.dp))
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 
