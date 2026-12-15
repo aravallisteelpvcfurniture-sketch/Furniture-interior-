@@ -7,6 +7,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -37,7 +40,7 @@ jobs:
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
           elif [ ! -f app/google-services.json ]; then
-            echo "::warning::app/google-services.json not found. Add GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets for Firebase Sign-In/Firestore/AI in GitHub-built APKs."
+            echo "::warning::app/google-services.json not found. Add GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets to enable Firebase in GitHub-built APKs."
           fi
 
       - name: Ensure Debug Keystore Exists
@@ -57,19 +60,11 @@ jobs:
       - name: Grant Execute Permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run Unit & Robolectric Tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
-
-      - name: Upload Test Report on Failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: unit-test-report
-          path: app/build/reports/tests/testDebugUnitTest/
-          if-no-files-found: ignore
-
       - name: Build Installable Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Run Unit & Robolectric Tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Upload Aravalli XSale Debug APK Artifact
         uses: actions/upload-artifact@v4
@@ -77,3 +72,18 @@ jobs:
           name: Aravalli-XSale-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publish Direct Download APK Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Aravalli-XSale.apk
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest Aravalli-XSale.apk --clobber
+          else
+            gh release create latest Aravalli-XSale.apk \
+              --title "Aravalli XSale Latest APK" \
+              --notes "Installable Android APK for Aravalli Steel PVC Furniture, Modasa, Gujarat." \
+              --latest
+          fi
