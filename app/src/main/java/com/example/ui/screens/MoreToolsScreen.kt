@@ -54,6 +54,14 @@ fun MoreToolsScreen(
 
     val modules = listOf(
         WorkshopModuleTile(
+            route = "ai_assistant",
+            title = s.aiAssistantTitle,
+            subtitle = "Gemini AI • Quotes & Insights",
+            icon = Icons.Filled.AutoAwesome,
+            accent = CopperBrass,
+            badge = "AI"
+        ),
+        WorkshopModuleTile(
             route = "reports",
             title = s.reportsTitle,
             subtitle = "${s.dailyReport} • ${s.monthlyReport}",

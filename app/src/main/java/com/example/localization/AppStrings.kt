@@ -169,7 +169,18 @@ data class AppStrings(
     val importJsonBackup: String,
     val shopProfileSettings: String,
     val ownerPinSetting: String,
-    val moreToolsTitle: String
+    val moreToolsTitle: String,
+    // Gemini AI Shop Assistant
+    val aiAssistantTitle: String,
+    val aiAssistantSubtitle: String,
+    val aiAskPlaceholder: String,
+    val aiAttachPhoto: String,
+    val aiClearChat: String,
+    val aiQuickBusinessHealth: String,
+    val aiQuickUdharReminder: String,
+    val aiQuickQuoteAdvice: String,
+    val aiQuickCostTips: String,
+    val aiThinking: String
 )
 
 val EnglishStrings = AppStrings(
@@ -318,7 +329,17 @@ val EnglishStrings = AppStrings(
     importJsonBackup = "Restore from File (.json)",
     shopProfileSettings = "Shop Profile & GST",
     ownerPinSetting = "Owner Security PIN",
-    moreToolsTitle = "Workshop & Management"
+    moreToolsTitle = "Workshop & Management",
+    aiAssistantTitle = "AI Shop Assistant",
+    aiAssistantSubtitle = "Powered by Gemini • Business insights, quotes, reminders & site photo advice",
+    aiAskPlaceholder = "Ask about sales, udhar, quotes, or attach a site photo...",
+    aiAttachPhoto = "Site Photo",
+    aiClearChat = "Clear",
+    aiQuickBusinessHealth = "Analyze Cashflow",
+    aiQuickUdharReminder = "Draft Udhar Message",
+    aiQuickQuoteAdvice = "Kitchen & Railing Quote",
+    aiQuickCostTips = "Profit & Cost Tips",
+    aiThinking = "Analyzing your shop data..."
 )
 
 val HindiStrings = AppStrings(
@@ -467,7 +488,17 @@ val HindiStrings = AppStrings(
     importJsonBackup = "फ़ाइल से रिस्टोर करें (.json)",
     shopProfileSettings = "दुकान प्रोफ़ाइल और GST",
     ownerPinSetting = "ओनर सिक्योरिटी पिन",
-    moreToolsTitle = "वर्कशॉप और प्रबंधन"
+    moreToolsTitle = "वर्कशॉप और प्रबंधन",
+    aiAssistantTitle = "AI शॉप सहायक",
+    aiAssistantSubtitle = "Gemini AI • बिजनेस सलाह, कोटेशन, उधार मैसेज और साइट फोटो विश्लेषण",
+    aiAskPlaceholder = "बिक्री, उधार, कोटेशन पूछें या साइट फोटो जोड़ें...",
+    aiAttachPhoto = "साइट फोटो",
+    aiClearChat = "साफ़ करें",
+    aiQuickBusinessHealth = "बिजनेस व कैशफ्लो रिपोर्ट",
+    aiQuickUdharReminder = "उधार रिमाइंडर मैसेज",
+    aiQuickQuoteAdvice = "किचन व रेलिंग कोटेशन",
+    aiQuickCostTips = "मुनाफा बढ़ाने के टिप्स",
+    aiThinking = "आपकी दुकान का डेटा विश्लेषण हो रहा है..."
 )
 
 fun stringsFor(language: AppLanguage): AppStrings =
