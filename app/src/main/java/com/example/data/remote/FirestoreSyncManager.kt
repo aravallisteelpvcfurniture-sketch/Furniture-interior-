@@ -34,7 +34,8 @@ data class SyncStatusUi(
     val isSyncing: Boolean = false,
     val pendingCount: Int = 0,
     val lastSyncedAtMillis: Long = 0L,
-    val lastError: String? = null
+    val lastError: String? = null,
+    val isCloudEnabled: Boolean = true
 )
 
 private const val FALLBACK_FIRESTORE_DB_ID =

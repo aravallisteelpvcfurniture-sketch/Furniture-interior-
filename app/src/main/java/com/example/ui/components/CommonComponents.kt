@@ -41,6 +41,12 @@ fun SyncStatusPill(
 ) {
     val s = LocalAppStrings.current
     val (bgColor, fgColor, icon, text) = when {
+        !status.isCloudEnabled -> Quad(
+            ExpenseAmberBg,
+            ExpenseAmber,
+            Icons.Filled.CloudOff,
+            if (s.language == AppLanguage.HI) "लोकल मोड" else "Local Only"
+        )
         status.isSyncing -> Quad(CopperContainer, OnCopperContainer, Icons.Filled.Sync, s.syncingNow)
         !status.isOnline -> Quad(ExpenseAmberBg, ExpenseAmber, Icons.Filled.CloudOff, "${s.offlineMode}${if (status.pendingCount > 0) " (${status.pendingCount})" else ""}")
         status.pendingCount > 0 -> Quad(CopperContainer, OnCopperContainer, Icons.Filled.CloudUpload, "${status.pendingCount} ${s.pendingSyncLabel}")

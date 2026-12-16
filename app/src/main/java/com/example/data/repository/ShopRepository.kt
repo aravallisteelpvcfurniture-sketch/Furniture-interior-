@@ -64,8 +64,11 @@ class ShopRepository(
         syncManager?.stopSync()
     }
 
+    val isCloudConfigured: Boolean get() = syncManager != null
+
     suspend fun syncNow(userId: String): Result<Unit> =
-        syncManager?.syncNow(userId) ?: Result.success(Unit)
+        syncManager?.syncNow(userId)
+            ?: Result.failure(IllegalStateException("Firebase Cloud Sync is not active in this build"))
 
     // --- OBSERVE STREAMS (OFFLINE-FIRST FROM ROOM) ---
     fun observeShopSettings(userId: String): Flow<ShopSettingsEntity?> = database.shopSettingsDao().observeSettings(userId)

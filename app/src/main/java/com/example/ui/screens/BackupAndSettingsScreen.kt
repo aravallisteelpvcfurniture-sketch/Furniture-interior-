@@ -195,22 +195,37 @@ fun BackupAndSettingsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(
-                            if (syncStatus.isOnline) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                            if (syncStatus.isCloudEnabled && syncStatus.isOnline) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
                             contentDescription = null,
-                            tint = if (syncStatus.isOnline) SyncOnlineTeal else ExpenseAmber
+                            tint = if (syncStatus.isCloudEnabled && syncStatus.isOnline) SyncOnlineTeal else ExpenseAmber
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(s.cloudBackupTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
-                                text = buildString {
-                                    append(if (syncStatus.isOnline) s.onlineSynced else s.offlineMode)
-                                    append(" • ")
-                                    append("${syncStatus.pendingCount} ${s.pendingSyncLabel}")
+                                text = if (!syncStatus.isCloudEnabled) {
+                                    if (language == AppLanguage.HI) "Firebase लॉगिन निष्क्रिय • केवल फोन में डेटा सेव"
+                                    else "Firebase login inactive • Saving on phone only"
+                                } else {
+                                    buildString {
+                                        append(if (syncStatus.isOnline) s.onlineSynced else s.offlineMode)
+                                        append(" • ")
+                                        append("${syncStatus.pendingCount} ${s.pendingSyncLabel}")
+                                    }
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (!syncStatus.isCloudEnabled) ExpenseAmber else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+                    if (!syncStatus.isCloudEnabled) {
+                        Text(
+                            text = if (language == AppLanguage.HI)
+                                "इस APK में Firebase सेटअप फ़ाइल (google-services.json) नहीं है, इसलिए अभी सारा डेटा केवल आपके फोन में सेव हो रहा है। Google Login और Firebase Cloud Sync चालू करने के लिए GitHub Secrets में GOOGLE_SERVICES_JSON जोड़कर नया APK डाउनलोड करें।"
+                            else
+                                "This APK was built without google-services.json, so data is currently stored locally on this phone. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild the APK to enable Google Login & Firebase Cloud Sync.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     if (syncStatus.lastSyncedAtMillis > 0L) {
                         Text(
@@ -228,7 +243,7 @@ fun BackupAndSettingsScreen(
                     }
                     Button(
                         onClick = { viewModel.syncNow() },
-                        enabled = !syncStatus.isSyncing,
+                        enabled = !syncStatus.isSyncing && syncStatus.isCloudEnabled,
                         modifier = Modifier.fillMaxWidth().testTag("sync_now_button")
                     ) {
                         if (syncStatus.isSyncing) {

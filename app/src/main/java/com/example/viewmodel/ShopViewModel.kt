@@ -63,7 +63,7 @@ class ShopViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserRole.OWNER)
 
     val syncStatus: StateFlow<SyncStatusUi> = repository.syncStatus
-        ?: MutableStateFlow(SyncStatusUi())
+        ?: MutableStateFlow(SyncStatusUi(isOnline = false, isCloudEnabled = false))
 
     val shopSettings: StateFlow<ShopSettingsEntity?> = repository.observeShopSettings(currentUserId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -192,6 +192,15 @@ class ShopViewModel(
 
     fun syncNow() {
         viewModelScope.launch {
+            if (!repository.isCloudConfigured) {
+                emitMessage(
+                    if (language.value == AppLanguage.HI)
+                        "Firebase लॉगिन सक्रिय नहीं है — डेटा अभी केवल फोन में सेव हो रहा है"
+                    else
+                        "Firebase login inactive — data is saved on this phone only"
+                )
+                return@launch
+            }
             val result = repository.syncNow(currentUserId)
             if (result.isSuccess) {
                 emitMessage(if (language.value == AppLanguage.HI) "क्लाउड सिंक पूर्ण हुआ" else "Cloud sync completed")
