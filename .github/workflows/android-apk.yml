@@ -62,10 +62,13 @@ jobs:
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
+          SOURCE=""
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > debug.keystore
+            SOURCE="GitHub Secret (DEBUG_KEYSTORE_BASE64)"
           elif [ -f debug.keystore.base64 ]; then
-            base64 --decode debug.keystore.base64 > debug.keystore
+            tr -d '\n\r ' < debug.keystore.base64 | base64 --decode > debug.keystore
+            SOURCE="Repository file (debug.keystore.base64)"
           elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
@@ -76,8 +79,20 @@ jobs:
               -keysize 2048 \
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
+            SOURCE="Randomly generated keystore (WARNING: SHA-1 will NOT match Firebase for Google Sign-In!)"
+          else
+            SOURCE="Existing debug.keystore"
           fi
-          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
+          FINGERPRINTS="$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true)"
+          echo "Keystore source: $SOURCE"
+          echo "$FINGERPRINTS"
+          {
+            echo "### Android Signing Key"
+            echo "- **Source:** $SOURCE"
+            echo '```'
+            echo "$FINGERPRINTS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Grant Execute Permission for gradlew
         run: chmod +x gradlew
