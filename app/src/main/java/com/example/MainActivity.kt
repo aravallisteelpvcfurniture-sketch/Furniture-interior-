@@ -32,14 +32,9 @@ import com.example.ai.configureAppCheck
 import com.example.data.local.AravalliDatabase
 import com.example.data.remote.FirestoreSyncManager
 import com.example.data.repository.ShopRepository
-import com.example.data.repository.UserRole
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.stringsFor
-import com.example.ui.components.LanguageTogglePill
-import com.example.ui.components.OwnerPinDialog
-import com.example.ui.components.RoleBadge
-import com.example.ui.components.SyncStatusPill
 import com.example.ui.screens.*
 import com.example.ui.theme.AravalliXSaleTheme
 import com.example.viewmodel.ShopViewModel
@@ -181,13 +176,10 @@ private fun AuthenticatedShopShell(
     onSignedOut: () -> Unit
 ) {
     val language by viewModel.language.collectAsStateWithLifecycle()
-    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
-    val role by viewModel.activeRole.collectAsStateWithLifecycle()
     val strings = remember(language) { stringsFor(language) }
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
-    var showOwnerPinDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.snackbarMessage.collect { msg ->
@@ -297,32 +289,6 @@ private fun AuthenticatedShopShell(
                                     }
                                 }
                             },
-                            actions = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.padding(end = 8.dp)
-                                ) {
-                                    SyncStatusPill(
-                                        status = syncStatus,
-                                        onClick = { viewModel.syncNow() }
-                                    )
-                                    RoleBadge(
-                                        role = role,
-                                        onClick = {
-                                            if (role == UserRole.OWNER) {
-                                                viewModel.switchToStaffMode()
-                                            } else {
-                                                showOwnerPinDialog = true
-                                            }
-                                        }
-                                    )
-                                    LanguageTogglePill(
-                                        language = language,
-                                        onToggle = { viewModel.toggleLanguage() }
-                                    )
-                                }
-                            },
                             colors = TopAppBarDefaults.topAppBarColors(
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 titleContentColor = MaterialTheme.colorScheme.onSurface
@@ -415,13 +381,6 @@ private fun AuthenticatedShopShell(
                     }
                 }
             }
-        }
-
-        if (showOwnerPinDialog) {
-            OwnerPinDialog(
-                onVerify = { pin -> viewModel.verifyAndSwitchToOwner(pin) },
-                onDismiss = { showOwnerPinDialog = false }
-            )
         }
     }
 }
