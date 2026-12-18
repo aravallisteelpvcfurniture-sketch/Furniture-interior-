@@ -22,14 +22,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -54,9 +58,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.MeasurementEntity
 import com.example.localization.LocalAppStrings
 import com.example.ui.theme.AlabasterCanvas
-import com.example.ui.theme.AravalliNavy
-import com.example.ui.theme.AravalliNavyContainer
 import com.example.ui.theme.CopperBrass
+import com.example.ui.theme.MeasurementHeaderNavy
 import com.example.ui.theme.OutlineSubtle
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TextPrimaryInk
@@ -66,9 +69,10 @@ import com.example.util.MeasurementCategoryOption
 import com.example.util.MeasurementMetadata
 import com.example.util.MeasurementUnitMode
 import com.example.util.availableUnitsFor
-import com.example.util.formatNumber
 import com.example.util.formatRupees
+import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SteelMeasurementDialog(
     initial: MeasurementEntity?,
@@ -80,21 +84,18 @@ fun SteelMeasurementDialog(
     val s = LocalAppStrings.current
     val initialParsed = remember(initial) { initial?.let { MeasurementMetadata.parse(it) } }
     val defaultCategory = remember(initialParsed, defaultCategoryTab) {
-        initialParsed?.subCategory ?: if (defaultCategoryTab == 1) {
-            MeasurementCategoryOption.BALCONY_RAILING
-        } else {
-            MeasurementCategoryOption.STEEL_RAILING
-        }
+        initialParsed?.subCategory ?: MeasurementCategoryOption.STEEL_RAILING
     }
 
     var step by remember { mutableIntStateOf(1) }
 
-    // Step 1: Customer & Category
+    // Step 1: Customer & Category Dropdown
     var partyName by remember { mutableStateOf(initial?.customerName ?: "") }
     var mobileNumber by remember { mutableStateOf(initial?.customerPhone ?: "") }
     var address by remember { mutableStateOf(initialParsed?.address ?: "") }
     var cityArea by remember { mutableStateOf(initialParsed?.cityArea ?: "") }
     var selectedCategory by remember { mutableStateOf(defaultCategory) }
+    var categoryExpanded by remember { mutableStateOf(false) }
     var partyError by remember { mutableStateOf(false) }
 
     // Step 2: Category Measurements & Extra Charges
@@ -104,22 +105,42 @@ fun SteelMeasurementDialog(
         )
     }
 
-    fun editNum(value: Double?): String = if (value == null || value <= 0.0) "" else formatNumber(value).replace(",", "")
+    fun editNum(value: Double?): String {
+        if (value == null || value <= 0.0) return ""
+        return if (value % 1.0 == 0.0) value.toLong().toString()
+        else String.format(Locale.US, "%.2f", value)
+    }
 
     var primaryText by remember {
         mutableStateOf(
             when (initialParsed?.unitMode) {
                 MeasurementUnitMode.WEIGHT_KG -> editNum(initial?.totalAreaOrRft)
                 MeasurementUnitMode.PIECE -> if ((initial?.quantity ?: 0) > 0 && initial != null) initial.quantity.toString() else editNum(initial?.totalAreaOrRft)
-                MeasurementUnitMode.RUNNING_FT -> editNum(initial?.totalAreaOrRft ?: initial?.lengthFt)
-                MeasurementUnitMode.SQ_FT, null -> editNum(initial?.lengthFt)
+                MeasurementUnitMode.RUNNING_FT -> if (initialParsed.subCategory == MeasurementCategoryOption.STEEL_RAILING) {
+                    editNum((initial?.lengthFt ?: 0.0) * 12.0)
+                } else {
+                    editNum(initial?.totalAreaOrRft ?: initial?.lengthFt)
+                }
+                MeasurementUnitMode.SQ_FT -> editNum((initial?.lengthFt ?: 0.0) * 12.0)
+                null -> ""
             }
         )
     }
-    var heightText by remember { mutableStateOf(editNum(initial?.heightFt)) }
+    var heightText by remember {
+        mutableStateOf(
+            when (initialParsed?.unitMode) {
+                MeasurementUnitMode.SQ_FT -> editNum((initial?.heightFt ?: 0.0) * 12.0)
+                else -> editNum(initial?.heightFt)
+            }
+        )
+    }
     var directSqFtText by remember {
         mutableStateOf(
-            if (initialParsed?.unitMode == MeasurementUnitMode.SQ_FT) editNum(initial?.totalAreaOrRft) else ""
+            if (initialParsed?.unitMode == MeasurementUnitMode.SQ_FT && (initial?.totalAreaOrRft ?: 0.0) > 0.0) {
+                String.format(Locale.US, "%.2f", initial!!.totalAreaOrRft)
+            } else {
+                ""
+            }
         )
     }
     var rateText by remember { mutableStateOf(editNum(initial?.rate)) }
@@ -130,17 +151,15 @@ fun SteelMeasurementDialog(
     var otherText by remember { mutableStateOf(editNum(initialParsed?.otherCharge)) }
     var measurementError by remember { mutableStateOf(false) }
 
-    fun resetCustomerStep() {
+    fun resetAllToStep1() {
         partyName = ""
         mobileNumber = ""
         address = ""
         cityArea = ""
         partyError = false
-        selectedCategory = defaultCategory
-        selectedUnit = availableUnitsFor(defaultCategory).first()
-    }
-
-    fun resetMeasurementStep() {
+        selectedCategory = MeasurementCategoryOption.STEEL_RAILING
+        selectedUnit = availableUnitsFor(MeasurementCategoryOption.STEEL_RAILING).first()
+        categoryExpanded = false
         primaryText = ""
         heightText = ""
         directSqFtText = ""
@@ -150,24 +169,34 @@ fun SteelMeasurementDialog(
         transportText = ""
         otherText = ""
         measurementError = false
+        step = 1
     }
 
     val primaryVal = primaryText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
     val heightVal = heightText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-    val autoGrillSqFt = primaryVal * heightVal
+
+    // Inch -> Feet conversions using (value / 12.0)
+    val runningFtFromInch = primaryVal / 12.0
+    val autoInchSqFt = (primaryVal / 12.0) * (heightVal / 12.0)
+
     val sqFtValue = if (selectedCategory == MeasurementCategoryOption.GRILL_GARRILL) {
-        autoGrillSqFt
+        autoInchSqFt
     } else {
-        directSqFtText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: autoGrillSqFt
+        directSqFtText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: autoInchSqFt
     }
     val pieceCount = (primaryText.toIntOrNull() ?: primaryVal.toInt()).coerceAtLeast(0)
 
     val measuredQty: Double = when (selectedUnit) {
-        MeasurementUnitMode.RUNNING_FT -> primaryVal
+        MeasurementUnitMode.RUNNING_FT -> if (selectedCategory == MeasurementCategoryOption.STEEL_RAILING) {
+            runningFtFromInch
+        } else {
+            primaryVal
+        }
         MeasurementUnitMode.WEIGHT_KG -> primaryVal
         MeasurementUnitMode.PIECE -> pieceCount.toDouble()
         MeasurementUnitMode.SQ_FT -> sqFtValue
     }
+
     val rate = rateText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
     val fitting = fittingText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
     val labour = labourText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
@@ -193,15 +222,19 @@ fun SteelMeasurementDialog(
         } else {
             1
         }
-        val storedLength = when (selectedUnit) {
-            MeasurementUnitMode.SQ_FT -> if (primaryVal > 0.0) primaryVal else measuredQty
+        val storedLengthFt = when (selectedUnit) {
+            MeasurementUnitMode.RUNNING_FT -> if (selectedCategory == MeasurementCategoryOption.STEEL_RAILING) {
+                runningFtFromInch
+            } else {
+                primaryVal
+            }
+            MeasurementUnitMode.SQ_FT -> if (primaryVal > 0.0) primaryVal / 12.0 else measuredQty
             MeasurementUnitMode.PIECE -> pieceCount.toDouble()
-            MeasurementUnitMode.RUNNING_FT,
             MeasurementUnitMode.WEIGHT_KG -> primaryVal
         }
-        val storedHeight = when (selectedUnit) {
-            MeasurementUnitMode.RUNNING_FT,
-            MeasurementUnitMode.SQ_FT -> heightVal
+        val storedHeightFt = when (selectedUnit) {
+            MeasurementUnitMode.RUNNING_FT -> if (selectedCategory == MeasurementCategoryOption.STEEL_RAILING) heightVal else 0.0
+            MeasurementUnitMode.SQ_FT -> if (heightVal > 0.0) heightVal / 12.0 else 0.0
             MeasurementUnitMode.WEIGHT_KG,
             MeasurementUnitMode.PIECE -> 0.0
         }
@@ -209,8 +242,8 @@ fun SteelMeasurementDialog(
         val spec = MeasurementMetadata.buildMaterialSpec(
             subCategory = selectedCategory,
             unitMode = selectedUnit,
-            lengthOrPrimary = storedLength,
-            heightFt = storedHeight,
+            lengthOrPrimary = storedLengthFt,
+            heightFt = storedHeightFt,
             totalAreaOrRft = measuredQty
         )
         val encodedNotes = MeasurementMetadata.encodeNotes(
@@ -227,8 +260,8 @@ fun SteelMeasurementDialog(
             customerPhone = mobileNumber.trim().take(30),
             siteLocation = combinedLocation,
             materialSpec = spec,
-            lengthFt = storedLength,
-            heightFt = storedHeight,
+            lengthFt = storedLengthFt,
+            heightFt = storedHeightFt,
             quantity = storedQty,
             totalAreaOrRft = measuredQty,
             rate = rate,
@@ -244,7 +277,7 @@ fun SteelMeasurementDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.93f)
+                .fillMaxWidth(0.92f)
                 .widthIn(max = 460.dp)
                 .heightIn(max = 640.dp)
                 .testTag("steel_measurement_popup"),
@@ -254,11 +287,11 @@ fun SteelMeasurementDialog(
             shadowElevation = 6.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Navy Blue Header
+                // Navy Blue Header (#0A2647)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(AravalliNavy)
+                        .background(MeasurementHeaderNavy)
                         .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -283,7 +316,7 @@ fun SteelMeasurementDialog(
                     }
                 }
 
-                // Scrollable Body
+                // Scrollable Form Content
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -292,7 +325,7 @@ fun SteelMeasurementDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (step == 1) {
-                        SectionLabel("Customer Details")
+                        SectionLabel("Customer & Category")
 
                         OutlinedTextField(
                             value = partyName,
@@ -343,71 +376,52 @@ fun SteelMeasurementDialog(
                                 .testTag("measurement_city")
                         )
 
-                        Spacer(Modifier.height(2.dp))
-                        SectionLabel("Select Category")
-
-                        val rows = MeasurementCategoryOption.entries.chunked(2)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            rows.forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    rowItems.forEach { cat ->
-                                        val isSelected = selectedCategory == cat
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (isSelected) AravalliNavyContainer.copy(alpha = 0.55f) else SurfaceWhite,
-                                            border = BorderStroke(
-                                                width = if (isSelected) 1.5.dp else 1.dp,
-                                                color = if (isSelected) AravalliNavy else OutlineSubtle
-                                            ),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .heightIn(min = 48.dp)
-                                                .clickable {
-                                                    if (selectedCategory != cat) {
-                                                        selectedCategory = cat
-                                                        val units = availableUnitsFor(cat)
-                                                        if (selectedUnit !in units) {
-                                                            selectedUnit = units.first()
-                                                        }
-                                                    }
+                        ExposedDropdownMenuBox(
+                            expanded = categoryExpanded,
+                            onExpandedChange = { categoryExpanded = !categoryExpanded },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = selectedCategory.displayName,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Category") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
+                                colors = popupFieldColors(),
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                                    .testTag("measurement_category_dropdown")
+                            )
+                            ExposedDropdownMenu(
+                                expanded = categoryExpanded,
+                                onDismissRequest = { categoryExpanded = false },
+                                containerColor = SurfaceWhite
+                            ) {
+                                MeasurementCategoryOption.entries.forEach { cat ->
+                                    DropdownMenuItem(
+                                        text = { Text(cat.displayName, color = TextPrimaryInk) },
+                                        onClick = {
+                                            if (selectedCategory != cat) {
+                                                selectedCategory = cat
+                                                val units = availableUnitsFor(cat)
+                                                if (selectedUnit !in units) {
+                                                    selectedUnit = units.first()
                                                 }
-                                                .testTag("cat_${cat.name.lowercase()}")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                if (isSelected) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Check,
-                                                        contentDescription = null,
-                                                        tint = AravalliNavy,
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(Modifier.width(6.dp))
-                                                }
-                                                Text(
-                                                    text = cat.displayName,
-                                                    color = if (isSelected) AravalliNavy else TextPrimaryInk,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                                primaryText = ""
+                                                heightText = ""
+                                                directSqFtText = ""
+                                                measurementError = false
                                             }
-                                        }
-                                    }
-                                    if (rowItems.size == 1) {
-                                        Spacer(Modifier.weight(1f))
-                                    }
+                                            categoryExpanded = false
+                                        },
+                                        modifier = Modifier.testTag("cat_${cat.name.lowercase()}")
+                                    )
                                 }
                             }
                         }
                     } else {
-                        // Step 2: Measurement Fields for Selected Category
+                        // Step 2: Category Measurements & Extra Charges
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -423,16 +437,16 @@ fun SteelMeasurementDialog(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = "Back",
-                                    tint = AravalliNavy,
+                                    tint = MeasurementHeaderNavy,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text("Back", color = AravalliNavy, fontWeight = FontWeight.SemiBold)
+                                Text("Back", color = MeasurementHeaderNavy, fontWeight = FontWeight.SemiBold)
                             }
                             Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = selectedCategory.displayName,
-                                    color = AravalliNavy,
+                                    color = MeasurementHeaderNavy,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -448,7 +462,7 @@ fun SteelMeasurementDialog(
                             }
                         }
 
-                        // Unit Selection if category supports multiple unit modes (Balcony / Furniture / Interior / Other)
+                        // Unit selection only for Balcony (Running Ft / Sq Ft) or Furniture (Kg / Piece / Sq Ft)
                         val unitOptions = availableUnitsFor(selectedCategory)
                         if (unitOptions.size > 1) {
                             Row(
@@ -465,8 +479,8 @@ fun SteelMeasurementDialog(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (active) AravalliNavy else SurfaceWhite,
-                                        border = BorderStroke(1.dp, if (active) AravalliNavy else OutlineSubtle),
+                                        color = if (active) MeasurementHeaderNavy else SurfaceWhite,
+                                        border = BorderStroke(1.dp, if (active) MeasurementHeaderNavy else OutlineSubtle),
                                         modifier = Modifier
                                             .weight(1f)
                                             .heightIn(min = 48.dp)
@@ -492,22 +506,25 @@ fun SteelMeasurementDialog(
 
                         SectionLabel("${selectedCategory.displayName} Measurement")
 
-                        when (selectedUnit) {
-                            MeasurementUnitMode.RUNNING_FT -> {
+                        when {
+                            selectedCategory == MeasurementCategoryOption.STEEL_RAILING -> {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = primaryText,
                                         onValueChange = { primaryText = it; measurementError = false },
-                                        label = { Text("Running Ft *") },
+                                        label = { Text("Running (Inch) *") },
+                                        supportingText = {
+                                            Text("= ${format2(runningFtFromInch)} Ft (÷ 12)", color = TextSecondaryInk)
+                                        },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         singleLine = true,
                                         colors = popupFieldColors(),
-                                        modifier = Modifier.weight(1f).testTag("measurement_running_ft")
+                                        modifier = Modifier.weight(1f).testTag("measurement_running_inch")
                                     )
                                     OutlinedTextField(
                                         value = heightText,
                                         onValueChange = { heightText = it },
-                                        label = { Text("Height (Ft)") },
+                                        label = { Text("Height") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         singleLine = true,
                                         colors = popupFieldColors(),
@@ -525,7 +542,32 @@ fun SteelMeasurementDialog(
                                 )
                             }
 
-                            MeasurementUnitMode.WEIGHT_KG -> {
+                            selectedUnit == MeasurementUnitMode.RUNNING_FT -> {
+                                // Balcony Railing / Wooden Balcony in Running Ft mode
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedTextField(
+                                        value = primaryText,
+                                        onValueChange = { primaryText = it; measurementError = false },
+                                        label = { Text("Running Ft *") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        singleLine = true,
+                                        colors = popupFieldColors(),
+                                        modifier = Modifier.weight(1f).testTag("measurement_running_ft")
+                                    )
+                                    OutlinedTextField(
+                                        value = rateText,
+                                        onValueChange = { rateText = it },
+                                        label = { Text("Rate Per Ft (₹)") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        singleLine = true,
+                                        colors = popupFieldColors(),
+                                        modifier = Modifier.weight(1f).testTag("measurement_rate")
+                                    )
+                                }
+                            }
+
+                            selectedUnit == MeasurementUnitMode.WEIGHT_KG -> {
+                                // Doors, Steel/PVC Furniture in Kg mode
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = primaryText,
@@ -548,7 +590,8 @@ fun SteelMeasurementDialog(
                                 }
                             }
 
-                            MeasurementUnitMode.PIECE -> {
+                            selectedUnit == MeasurementUnitMode.PIECE -> {
+                                // Steel Furniture / PVC Furniture in Piece mode
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = primaryText,
@@ -571,7 +614,8 @@ fun SteelMeasurementDialog(
                                 }
                             }
 
-                            MeasurementUnitMode.SQ_FT -> {
+                            else -> {
+                                // Sq Ft categories: Grill (read-only Auto Sq Ft) & Balcony/Furniture/Glass/Interior/Other (inch ÷ 12)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                     OutlinedTextField(
                                         value = primaryText,
@@ -580,15 +624,17 @@ fun SteelMeasurementDialog(
                                             measurementError = false
                                             val l = it.toDoubleOrNull() ?: 0.0
                                             val h = heightText.toDoubleOrNull() ?: 0.0
-                                            if (l > 0.0 && h > 0.0) {
-                                                directSqFtText = formatRawSqFt(l * h)
+                                            directSqFtText = if (l > 0.0 && h > 0.0) {
+                                                format2((l / 12.0) * (h / 12.0))
+                                            } else {
+                                                ""
                                             }
                                         },
-                                        label = { Text("Length (Ft)") },
+                                        label = { Text("Length (Inch)") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         singleLine = true,
                                         colors = popupFieldColors(),
-                                        modifier = Modifier.weight(1f).testTag("measurement_length")
+                                        modifier = Modifier.weight(1f).testTag("measurement_length_inch")
                                     )
                                     OutlinedTextField(
                                         value = heightText,
@@ -597,48 +643,41 @@ fun SteelMeasurementDialog(
                                             measurementError = false
                                             val l = primaryText.toDoubleOrNull() ?: 0.0
                                             val h = it.toDoubleOrNull() ?: 0.0
-                                            if (l > 0.0 && h > 0.0) {
-                                                directSqFtText = formatRawSqFt(l * h)
+                                            directSqFtText = if (l > 0.0 && h > 0.0) {
+                                                format2((l / 12.0) * (h / 12.0))
+                                            } else {
+                                                ""
                                             }
                                         },
-                                        label = { Text("Height (Ft)") },
+                                        label = { Text("Height (Inch)") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         singleLine = true,
                                         colors = popupFieldColors(),
-                                        modifier = Modifier.weight(1f).testTag("measurement_height")
+                                        modifier = Modifier.weight(1f).testTag("measurement_height_inch")
                                     )
                                 }
 
                                 if (selectedCategory == MeasurementCategoryOption.GRILL_GARRILL) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = AravalliNavyContainer.copy(alpha = 0.4f),
-                                        border = BorderStroke(1.dp, OutlineSubtle),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text("Auto Total Sq Ft", color = TextSecondaryInk, style = MaterialTheme.typography.bodySmall)
-                                            Text(
-                                                "${formatNumber(autoGrillSqFt)} Sq.Ft",
-                                                color = AravalliNavy,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedTextField(
+                                            value = "${format2(autoInchSqFt)} Sq Ft",
+                                            onValueChange = {},
+                                            readOnly = true,
+                                            label = { Text("Auto Total Sq Ft") },
+                                            singleLine = true,
+                                            colors = popupFieldColors(),
+                                            modifier = Modifier.weight(1f).testTag("measurement_auto_sqft")
+                                        )
+                                        OutlinedTextField(
+                                            value = rateText,
+                                            onValueChange = { rateText = it },
+                                            label = { Text("Rate Per Sq Ft (₹)") },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            singleLine = true,
+                                            colors = popupFieldColors(),
+                                            modifier = Modifier.weight(1f).testTag("measurement_rate")
+                                        )
                                     }
-                                    OutlinedTextField(
-                                        value = rateText,
-                                        onValueChange = { rateText = it },
-                                        label = { Text("Rate Per Sq Ft (₹)") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        singleLine = true,
-                                        colors = popupFieldColors(),
-                                        modifier = Modifier.fillMaxWidth().testTag("measurement_rate")
-                                    )
                                 } else {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                         OutlinedTextField(
@@ -716,7 +755,7 @@ fun SteelMeasurementDialog(
                             )
                         }
 
-                        // Auto Total Calculation Strip
+                        // Auto Work Amount, Extra Charges & Total Amount
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = AlabasterCanvas,
@@ -729,7 +768,7 @@ fun SteelMeasurementDialog(
                             ) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(
-                                        "Work (${formatNumber(measuredQty)} ${selectedUnit.unitLabel})",
+                                        "Work Amount (${format2(measuredQty)} ${selectedUnit.unitLabel})",
                                         color = TextSecondaryInk,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -753,13 +792,13 @@ fun SteelMeasurementDialog(
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(
                                         "Total Amount",
-                                        color = AravalliNavy,
+                                        color = MeasurementHeaderNavy,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         formatRupees(grandTotal),
-                                        color = AravalliNavy,
+                                        color = MeasurementHeaderNavy,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.testTag("measurement_total_amount")
@@ -782,7 +821,7 @@ fun SteelMeasurementDialog(
                 ) {
                     if (step == 1) {
                         OutlinedButton(
-                            onClick = { resetCustomerStep() },
+                            onClick = { resetAllToStep1() },
                             border = BorderStroke(1.dp, OutlineSubtle),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
@@ -800,7 +839,10 @@ fun SteelMeasurementDialog(
                                     step = 2
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = AravalliNavy, contentColor = SurfaceWhite),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MeasurementHeaderNavy,
+                                contentColor = SurfaceWhite
+                            ),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -811,7 +853,7 @@ fun SteelMeasurementDialog(
                         }
                     } else {
                         OutlinedButton(
-                            onClick = { resetMeasurementStep() },
+                            onClick = { resetAllToStep1() },
                             border = BorderStroke(1.dp, OutlineSubtle),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             modifier = Modifier
@@ -825,7 +867,10 @@ fun SteelMeasurementDialog(
                             onClick = {
                                 buildEntityOrNull()?.let { onSave(it) }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = AravalliNavy, contentColor = SurfaceWhite),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MeasurementHeaderNavy,
+                                contentColor = SurfaceWhite
+                            ),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(0.9f)
@@ -838,7 +883,10 @@ fun SteelMeasurementDialog(
                             onClick = {
                                 buildEntityOrNull()?.let { onCreatePdf(it) }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = CopperBrass, contentColor = SurfaceWhite),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CopperBrass,
+                                contentColor = SurfaceWhite
+                            ),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1.25f)
@@ -858,7 +906,7 @@ fun SteelMeasurementDialog(
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        color = AravalliNavy,
+        color = MeasurementHeaderNavy,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.Bold
     )
@@ -868,17 +916,11 @@ private fun SectionLabel(text: String) {
 private fun popupFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = TextPrimaryInk,
     unfocusedTextColor = TextPrimaryInk,
-    focusedBorderColor = AravalliNavy,
+    focusedBorderColor = MeasurementHeaderNavy,
     unfocusedBorderColor = OutlineSubtle,
-    focusedLabelColor = AravalliNavy,
+    focusedLabelColor = MeasurementHeaderNavy,
     unfocusedLabelColor = TextSecondaryInk,
-    cursorColor = AravalliNavy
+    cursorColor = MeasurementHeaderNavy
 )
 
-private fun formatRawSqFt(value: Double): String {
-    return if (value % 1.0 == 0.0) {
-        value.toLong().toString()
-    } else {
-        java.lang.String.format(java.util.Locale.US, "%.2f", value)
-    }
-}
+private fun format2(value: Double): String = String.format(Locale.US, "%.2f", value)

@@ -39,91 +39,78 @@ fun MeasurementsScreen(
     val shop by viewModel.shopSettings.collectAsStateWithLifecycle()
     val role by viewModel.activeRole.collectAsStateWithLifecycle()
 
-    var selectedTab by remember { mutableIntStateOf(initialTab) } // 0 = Steel Railing (F12), 1 = Aluminium Glass Balcony (F13)
     var editingMeasurement by remember { mutableStateOf<MeasurementEntity?>(null) }
     var showDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<MeasurementEntity?>(null) }
 
-    val activeCategory = if (selectedTab == 0) "STEEL_RAILING" else "ALUMINIUM_GLASS_BALCONY"
-    val filtered = remember(measurements, activeCategory) {
-        measurements.filter { it.category == activeCategory }
-    }
-
     Box(modifier = Modifier.fillMaxSize().testTag("measurements_screen")) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            TabRow(selectedTabIndex = selectedTab, containerColor = MaterialTheme.colorScheme.surface) {
-                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(s.steelRailing, maxLines = 1) }, modifier = Modifier.testTag("tab_steel_railing"))
-                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(s.aluminiumBalcony, maxLines = 1) }, modifier = Modifier.testTag("tab_alu_balcony"))
-            }
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (filtered.isEmpty()) {
-                    item {
-                        EmptyStateCard(
-                            icon = Icons.Filled.Straighten,
-                            message = s.noRecordsYet,
-                            actionLabel = s.addMeasurement,
-                            onAction = { editingMeasurement = null; showDialog = true }
-                        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (measurements.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        icon = Icons.Filled.Straighten,
+                        message = s.noRecordsYet,
+                        actionLabel = s.addMeasurement,
+                        onAction = { editingMeasurement = null; showDialog = true }
+                    )
+                }
+            } else {
+                items(measurements, key = { it.id }) { m ->
+                    val parsed = remember(m.id, m.notes, m.category, m.siteLocation, m.extraCharges) {
+                        MeasurementMetadata.parse(m)
                     }
-                } else {
-                    items(filtered, key = { it.id }) { m ->
-                        val parsed = remember(m.id, m.notes, m.category, m.siteLocation, m.extraCharges) {
-                            MeasurementMetadata.parse(m)
-                        }
-                        val unitLabel = parsed.unitMode.unitLabel
-                        val dimensionLine = MeasurementMetadata.formatDimensionLine(m, parsed)
-                        Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(verticalAlignment = Alignment.Top) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(m.customerName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        Text(m.materialSpec, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                                        Text(
-                                            dimensionLine,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            "${formatDate(m.dateMillis)}${if (m.siteLocation.isNotBlank()) " • ${m.siteLocation}" else ""}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(formatRupees(m.totalAmount), style = MonoMetricLarge, fontWeight = FontWeight.Bold)
-                                        Text("@ ${formatRupees(m.rate)}/$unitLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
+                    val unitLabel = parsed.unitMode.unitLabel
+                    val dimensionLine = MeasurementMetadata.formatDimensionLine(m, parsed)
+                    Card(
+                        shape = MaterialTheme.shapes.medium,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(m.customerName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(m.materialSpec, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        dimensionLine,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        "${formatDate(m.dateMillis)}${if (m.siteLocation.isNotBlank()) " • ${m.siteLocation}" else ""}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                                Spacer(Modifier.height(10.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    FilledTonalButton(
-                                        onClick = { viewModel.convertMeasurementToSale(m) },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(s.convertToBill, maxLines = 1)
-                                    }
-                                    OutlinedButton(onClick = { PdfGenerator.shareMeasurementPdf(context, m, shop) }) {
-                                        Icon(Icons.Filled.Share, contentDescription = s.sharePdf, modifier = Modifier.size(16.dp))
-                                    }
-                                    IconButton(onClick = { editingMeasurement = m; showDialog = true }) {
-                                        Icon(Icons.Filled.Edit, contentDescription = s.edit)
-                                    }
-                                    if (role == UserRole.OWNER) {
-                                        IconButton(onClick = { deleteTarget = m }) {
-                                            Icon(Icons.Filled.DeleteOutline, contentDescription = s.delete, tint = MaterialTheme.colorScheme.error)
-                                        }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(formatRupees(m.totalAmount), style = MonoMetricLarge, fontWeight = FontWeight.Bold)
+                                    Text("@ ${formatRupees(m.rate)}/$unitLabel", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FilledTonalButton(
+                                    onClick = { viewModel.convertMeasurementToSale(m) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Filled.ReceiptLong, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(s.convertToBill, maxLines = 1)
+                                }
+                                OutlinedButton(onClick = { PdfGenerator.shareMeasurementPdf(context, m, shop) }) {
+                                    Icon(Icons.Filled.Share, contentDescription = s.sharePdf, modifier = Modifier.size(16.dp))
+                                }
+                                IconButton(onClick = { editingMeasurement = m; showDialog = true }) {
+                                    Icon(Icons.Filled.Edit, contentDescription = s.edit)
+                                }
+                                if (role == UserRole.OWNER) {
+                                    IconButton(onClick = { deleteTarget = m }) {
+                                        Icon(Icons.Filled.DeleteOutline, contentDescription = s.delete, tint = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
@@ -144,15 +131,13 @@ fun MeasurementsScreen(
     if (showDialog) {
         SteelMeasurementDialog(
             initial = editingMeasurement,
-            defaultCategoryTab = selectedTab,
+            defaultCategoryTab = initialTab,
             onSave = { saved ->
                 viewModel.saveMeasurement(saved)
-                selectedTab = if (saved.category == "ALUMINIUM_GLASS_BALCONY") 1 else 0
                 showDialog = false
             },
             onCreatePdf = { saved ->
                 viewModel.saveMeasurement(saved)
-                selectedTab = if (saved.category == "ALUMINIUM_GLASS_BALCONY") 1 else 0
                 showDialog = false
                 PdfGenerator.shareMeasurementPdf(context, saved, shop)
             },

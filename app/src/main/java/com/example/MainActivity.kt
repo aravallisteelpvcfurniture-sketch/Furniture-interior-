@@ -218,7 +218,7 @@ private fun AuthenticatedShopShell(
         AppRoutes.STAFF -> strings.staffAttendance
         AppRoutes.CARPENTER -> strings.carpenterWork
         AppRoutes.MEASUREMENTS -> strings.steelRailing
-        AppRoutes.MEASUREMENTS_BALCONY -> strings.aluminiumBalcony
+        AppRoutes.MEASUREMENTS_BALCONY -> strings.steelRailing
         AppRoutes.ESTIMATES -> strings.interiorEstimate
         AppRoutes.BACKUP -> strings.backupRestore
         AppRoutes.AI_ASSISTANT -> strings.aiAssistantTitle

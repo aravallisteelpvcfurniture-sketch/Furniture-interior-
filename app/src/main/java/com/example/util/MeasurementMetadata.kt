@@ -48,7 +48,6 @@ fun availableUnitsFor(category: MeasurementCategoryOption): List<MeasurementUnit
     MeasurementCategoryOption.DOORS -> listOf(MeasurementUnitMode.WEIGHT_KG)
     MeasurementCategoryOption.GRILL_GARRILL -> listOf(MeasurementUnitMode.SQ_FT)
     MeasurementCategoryOption.BALCONY_RAILING,
-    MeasurementCategoryOption.ALUMINIUM_GLASS,
     MeasurementCategoryOption.WOODEN_BALCONY -> listOf(MeasurementUnitMode.RUNNING_FT, MeasurementUnitMode.SQ_FT)
     MeasurementCategoryOption.STEEL_FURNITURE,
     MeasurementCategoryOption.PVC_FURNITURE -> listOf(
@@ -56,13 +55,9 @@ fun availableUnitsFor(category: MeasurementCategoryOption): List<MeasurementUnit
         MeasurementUnitMode.PIECE,
         MeasurementUnitMode.SQ_FT
     )
+    MeasurementCategoryOption.ALUMINIUM_GLASS,
     MeasurementCategoryOption.HOME_INTERIOR,
-    MeasurementCategoryOption.OTHER_WORK -> listOf(
-        MeasurementUnitMode.SQ_FT,
-        MeasurementUnitMode.RUNNING_FT,
-        MeasurementUnitMode.PIECE,
-        MeasurementUnitMode.WEIGHT_KG
-    )
+    MeasurementCategoryOption.OTHER_WORK -> listOf(MeasurementUnitMode.SQ_FT)
 }
 
 data class ParsedMeasurementDetails(

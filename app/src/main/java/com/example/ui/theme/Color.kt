@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 
 // Aravalli Steel PVC Furniture — Industrial Craft & Luxury Interior Palette
 val AravalliNavy = Color(0xFF0F2942)
+val MeasurementHeaderNavy = Color(0xFF0A2647)
 val AravalliNavyDark = Color(0xFF091B2C)
 val AravalliNavyContainer = Color(0xFFD6E4F3)
 val OnAravalliNavyContainer = Color(0xFF0A2036)
