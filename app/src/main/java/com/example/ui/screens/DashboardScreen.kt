@@ -93,20 +93,41 @@ fun DashboardScreen(
                             .padding(18.dp),
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
-                            Text(
-                                text = shop?.shopName?.ifBlank { s.businessName } ?: s.businessName,
-                                style = MaterialTheme.typography.titleLarge,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = shop?.shopLocation?.ifBlank { s.businessLocation } ?: s.businessLocation,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CopperBrassLight
-                            )
+                                shadowElevation = 3.dp,
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_aravalli_brand_logo),
+                                    contentDescription = s.appTitle,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(2.dp)
+                                        .clip(CircleShape)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = shop?.shopName?.ifBlank { s.businessName } ?: s.businessName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = shop?.shopLocation?.ifBlank { s.businessLocation } ?: s.businessLocation,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CopperBrassLight
+                                )
+                            }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),

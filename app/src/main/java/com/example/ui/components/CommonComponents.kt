@@ -66,49 +66,54 @@ fun AravalliBrandHeader(
         )
     )
 
-    Row(
-        modifier = modifier.testTag("aravalli_brand_header"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    Box(
+        modifier = modifier
+            .testTag("aravalli_brand_header")
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                .border(1.5.dp, borderBrush, RoundedCornerShape(11.dp)),
-            contentAlignment = Alignment.Center
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_aravalli_logo_fg_1797359447373),
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(11.dp))
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                text = title,
-                style = TextStyle(
-                    fontFamily = OutfitFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 23.sp,
-                    lineHeight = 26.sp,
-                    letterSpacing = 0.8.sp,
-                    brush = wordmarkBrush
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
             Box(
                 modifier = Modifier
-                    .width(28.dp)
-                    .height(3.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(accentBrush)
-            )
+                    .background(Color.White)
+                    .border(1.5.dp, borderBrush, CircleShape)
+                    .padding(2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_aravalli_brand_logo),
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    style = TextStyle(
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 23.sp,
+                        lineHeight = 26.sp,
+                        letterSpacing = 0.8.sp,
+                        brush = wordmarkBrush
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Box(
+                    modifier = Modifier
+                        .width(28.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(accentBrush)
+                )
+            }
         }
     }
 }
