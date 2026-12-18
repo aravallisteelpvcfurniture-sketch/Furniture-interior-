@@ -128,6 +128,94 @@ class AravalliShopRobolectricTest {
     }
 
     @Test
+    fun `steel measurement popup categories and extra charges persist accurately`() = runTest {
+        val doorNotes = com.example.util.MeasurementMetadata.encodeNotes(
+            subCategory = com.example.util.MeasurementCategoryOption.DOORS,
+            unitMode = com.example.util.MeasurementUnitMode.WEIGHT_KG,
+            fitting = 500.0,
+            labour = 700.0,
+            transport = 300.0,
+            other = 100.0
+        )
+        val door = MeasurementEntity(
+            id = "msr_door_kg",
+            userId = testUid,
+            category = com.example.util.MeasurementCategoryOption.DOORS.storageCategory,
+            customerName = "Bharatbhai",
+            customerPhone = "9825012345",
+            siteLocation = com.example.util.MeasurementMetadata.combineSiteLocation("GIDC Plot 4", "Modasa"),
+            materialSpec = com.example.util.MeasurementMetadata.buildMaterialSpec(
+                com.example.util.MeasurementCategoryOption.DOORS,
+                com.example.util.MeasurementUnitMode.WEIGHT_KG,
+                80.0,
+                0.0,
+                80.0
+            ),
+            lengthFt = 80.0,
+            heightFt = 0.0,
+            quantity = 1,
+            totalAreaOrRft = 80.0,
+            rate = 250.0,
+            extraCharges = 1600.0,
+            notes = doorNotes
+        )
+
+        val grillSqFt = 10.0 * 6.0
+        val grill = MeasurementEntity(
+            id = "msr_grill_sqft",
+            userId = testUid,
+            category = com.example.util.MeasurementCategoryOption.GRILL_GARRILL.storageCategory,
+            customerName = "Kishorbhai",
+            siteLocation = com.example.util.MeasurementMetadata.combineSiteLocation("Shastri Nagar", "Himatnagar"),
+            materialSpec = com.example.util.MeasurementMetadata.buildMaterialSpec(
+                com.example.util.MeasurementCategoryOption.GRILL_GARRILL,
+                com.example.util.MeasurementUnitMode.SQ_FT,
+                10.0,
+                6.0,
+                grillSqFt
+            ),
+            lengthFt = 10.0,
+            heightFt = 6.0,
+            quantity = 1,
+            totalAreaOrRft = grillSqFt,
+            rate = 420.0,
+            extraCharges = 950.0,
+            notes = com.example.util.MeasurementMetadata.encodeNotes(
+                com.example.util.MeasurementCategoryOption.GRILL_GARRILL,
+                com.example.util.MeasurementUnitMode.SQ_FT,
+                fitting = 500.0,
+                labour = 450.0,
+                transport = 0.0,
+                other = 0.0
+            )
+        )
+
+        repository.saveMeasurement(door)
+        repository.saveMeasurement(grill)
+
+        val saved = repository.observeMeasurements(testUid).first()
+        val savedDoor = saved.first { it.id == "msr_door_kg" }
+        val savedGrill = saved.first { it.id == "msr_grill_sqft" }
+
+        // Door: 80 Kg * 250 + 1600 = 21600
+        assertEquals(80.0, savedDoor.totalAreaOrRft, 0.01)
+        assertEquals(21600.0, savedDoor.totalAmount, 0.01)
+        val parsedDoor = com.example.util.MeasurementMetadata.parse(savedDoor)
+        assertEquals(com.example.util.MeasurementCategoryOption.DOORS, parsedDoor.subCategory)
+        assertEquals(com.example.util.MeasurementUnitMode.WEIGHT_KG, parsedDoor.unitMode)
+        assertEquals("GIDC Plot 4", parsedDoor.address)
+        assertEquals("Modasa", parsedDoor.cityArea)
+        assertEquals(500.0, parsedDoor.fittingCharge, 0.01)
+        assertEquals(700.0, parsedDoor.labourCharge, 0.01)
+        assertEquals(300.0, parsedDoor.transportCharge, 0.01)
+        assertEquals(100.0, parsedDoor.otherCharge, 0.01)
+
+        // Grill: (10 * 6 = 60 Sq.Ft) * 420 + 950 = 26150
+        assertEquals(60.0, savedGrill.totalAreaOrRft, 0.01)
+        assertEquals(26150.0, savedGrill.totalAmount, 0.01)
+    }
+
+    @Test
     fun `staff attendance deterministic upsert prevents duplicate entries for same day`() = runTest {
         val staff = StaffEntity(id = "stf_1", userId = testUid, name = "Vikram Fitter", dailyWage = 700.0)
         repository.saveStaff(staff)

@@ -364,12 +364,9 @@ class ShopViewModel(
     }
 
     fun convertMeasurementToSale(measurement: MeasurementEntity) = viewModelScope.launch {
-        val unit = if (measurement.category == "STEEL_RAILING") "Rft" else "Sq.Ft"
-        val title = if (measurement.category == "STEEL_RAILING") {
-            "Steel Railing (${measurement.materialSpec})"
-        } else {
-            "Aluminium Glass Balcony (${measurement.materialSpec})"
-        }
+        val parsed = com.example.util.MeasurementMetadata.parse(measurement)
+        val unit = parsed.unitMode.unitLabel
+        val title = measurement.materialSpec.ifBlank { parsed.subCategory.displayName }
         val items = mutableListOf(
             SaleLineItem(
                 name = title,

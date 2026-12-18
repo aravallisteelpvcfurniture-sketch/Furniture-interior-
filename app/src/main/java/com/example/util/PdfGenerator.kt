@@ -211,27 +211,38 @@ object PdfGenerator {
         val boldDark = Paint().apply { color = Color.rgb(19, 29, 39); textSize = 12f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
         val bodyDark = Paint().apply { color = Color.rgb(45, 58, 71); textSize = 11f; isAntiAlias = true }
 
-        val title = if (measurement.category == "STEEL_RAILING") "STEEL RAILING MEASUREMENT QUOTE" else "ALUMINIUM GLASS BALCONY QUOTE"
+        val parsed = MeasurementMetadata.parse(measurement)
+        val unitLabel = parsed.unitMode.unitLabel
+        val title = "${parsed.subCategory.displayName.uppercase()} MEASUREMENT QUOTE"
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 100f, navyPaint)
         canvas.drawText(shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase() ?: "ARAVALLI STEEL PVC FURNITURE", 36f, 42f, whiteTitle)
         canvas.drawText("${shop?.shopLocation ?: "Modasa, Gujarat"}  •  $title", 36f, 68f, whiteSub)
 
+        val extraBreakdown = buildList {
+            if (parsed.fittingCharge > 0.0) add("Fitting ${formatRupees(parsed.fittingCharge)}")
+            if (parsed.labourCharge > 0.0) add("Labour ${formatRupees(parsed.labourCharge)}")
+            if (parsed.transportCharge > 0.0) add("Transport ${formatRupees(parsed.transportCharge)}")
+            if (parsed.otherCharge > 0.0) add("Other ${formatRupees(parsed.otherCharge)}")
+        }.joinToString(", ")
+
         var y = 138f
-        val unitLabel = if (measurement.category == "STEEL_RAILING") "Rft" else "Sq.Ft"
-        val lines = listOf(
+        val lines = mutableListOf(
             "Date: ${formatDate(measurement.dateMillis)}",
-            "Customer: ${measurement.customerName} (${measurement.customerPhone})",
-            "Site Location: ${measurement.siteLocation}",
-            "Material Specification: ${measurement.materialSpec}",
-            "Dimensions: Length ${formatNumber(measurement.lengthFt)} ft × Height ${formatNumber(measurement.heightFt)} ft × Qty ${measurement.quantity}",
-            "Calculated Total: ${formatNumber(measurement.totalAreaOrRft)} $unitLabel",
+            "Party Name: ${measurement.customerName}${if (measurement.customerPhone.isNotBlank()) " (${measurement.customerPhone})" else ""}",
+            "Location: ${measurement.siteLocation.ifBlank { "-" }}",
+            "Category & Spec: ${measurement.materialSpec}",
+            "Measurement: ${MeasurementMetadata.formatDimensionLine(measurement, parsed)}",
+            "Calculated Quantity: ${formatNumber(measurement.totalAreaOrRft)} $unitLabel",
             "Rate: ${formatRupees(measurement.rate)} / $unitLabel",
-            "Extra / Fitting Charges: ${formatRupees(measurement.extraCharges)}",
-            "Grand Total Estimate: ${formatRupees(measurement.totalAmount)}",
-            "Notes: ${measurement.notes.ifBlank { "-" }}"
+            "Extra Charges: ${formatRupees(measurement.extraCharges)}${if (extraBreakdown.isNotBlank()) " ($extraBreakdown)" else ""}",
+            "Grand Total Estimate: ${formatRupees(measurement.totalAmount)}"
         )
-        lines.forEachIndexed { i, text ->
-            canvas.drawText(text, 36f, y, if (i == 8) boldDark else bodyDark)
+        if (parsed.plainNotes.isNotBlank()) {
+            lines.add("Notes: ${parsed.plainNotes}")
+        }
+        lines.forEach { text ->
+            val paint = if (text.startsWith("Grand Total")) boldDark else bodyDark
+            canvas.drawText(text, 36f, y, paint)
             y += 26f
         }
 

@@ -458,7 +458,9 @@ class ShopRepository(
     suspend fun saveMeasurement(measurement: MeasurementEntity) {
         val now = System.currentTimeMillis()
         val existing = database.measurementDao().getById(measurement.id)
-        val totalAreaOrRft = if (measurement.category == "STEEL_RAILING") {
+        val totalAreaOrRft = if (measurement.totalAreaOrRft > 0.0) {
+            measurement.totalAreaOrRft
+        } else if (measurement.category == "STEEL_RAILING") {
             measurement.lengthFt * measurement.quantity
         } else {
             measurement.lengthFt * measurement.heightFt * measurement.quantity
