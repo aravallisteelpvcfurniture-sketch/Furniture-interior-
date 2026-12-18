@@ -35,8 +35,11 @@ import com.example.data.repository.ShopRepository
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.stringsFor
+import com.example.ui.components.AravalliBrandHeader
 import com.example.ui.screens.*
 import com.example.ui.theme.AravalliXSaleTheme
+import com.example.ui.theme.CopperBrass
+import com.example.ui.theme.OutfitFontFamily
 import com.example.viewmodel.ShopViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -266,34 +269,51 @@ private fun AuthenticatedShopShell(
                     contentWindowInsets = WindowInsets.safeDrawing,
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     topBar = {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    text = topBarTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            navigationIcon = {
-                                if (!isTopLevel) {
-                                    IconButton(
-                                        onClick = { navController.popBackStack() },
-                                        modifier = Modifier.testTag("top_bar_back_button")
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.ArrowBack,
-                                            contentDescription = "Back"
-                                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            TopAppBar(
+                                title = {
+                                    if (currentRoute == AppRoutes.DASHBOARD) {
+                                        AravalliBrandHeader(title = strings.appTitle)
+                                    } else {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(
+                                                text = topBarTitle,
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontFamily = OutfitFontFamily,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
-                                }
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                titleContentColor = MaterialTheme.colorScheme.onSurface
+                                },
+                                navigationIcon = {
+                                    if (!isTopLevel) {
+                                        IconButton(
+                                            onClick = { navController.popBackStack() },
+                                            modifier = Modifier.testTag("top_bar_back_button")
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = "Back"
+                                            )
+                                        }
+                                    }
+                                },
+                                colors = TopAppBarDefaults.topAppBarColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                                )
                             )
-                        )
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = CopperBrass.copy(alpha = 0.16f)
+                            )
+                        }
                     },
                     bottomBar = {
                         if (!useNavRail) {

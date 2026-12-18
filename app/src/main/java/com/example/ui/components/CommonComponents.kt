@@ -2,7 +2,9 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -18,20 +20,98 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.remote.SyncStatusUi
 import com.example.data.repository.UserRole
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.ui.theme.*
 import com.example.viewmodel.MonthlyChartPoint
+
+@Composable
+fun AravalliBrandHeader(
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    val wordmarkBrush = Brush.horizontalGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.onSurface,
+            MaterialTheme.colorScheme.primary,
+            CopperBrass
+        )
+    )
+    val accentBrush = Brush.horizontalGradient(
+        colors = listOf(
+            CopperBrass,
+            CopperBrassLight
+        )
+    )
+    val borderBrush = Brush.linearGradient(
+        colors = listOf(
+            CopperBrass.copy(alpha = 0.8f),
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        )
+    )
+
+    Row(
+        modifier = modifier.testTag("aravalli_brand_header"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                .border(1.5.dp, borderBrush, RoundedCornerShape(11.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_aravalli_logo_fg_1797359447373),
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(11.dp))
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = title,
+                style = TextStyle(
+                    fontFamily = OutfitFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 23.sp,
+                    lineHeight = 26.sp,
+                    letterSpacing = 0.8.sp,
+                    brush = wordmarkBrush
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Box(
+                modifier = Modifier
+                    .width(28.dp)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(accentBrush)
+            )
+        }
+    }
+}
 
 @Composable
 fun SyncStatusPill(

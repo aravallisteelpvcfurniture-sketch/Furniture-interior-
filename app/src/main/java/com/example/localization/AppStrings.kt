@@ -185,7 +185,7 @@ data class AppStrings(
 
 val EnglishStrings = AppStrings(
     language = AppLanguage.EN,
-    appTitle = "ARAVALLI XSALE",
+    appTitle = "Aravalli",
     businessName = "Aravalli Steel PVC Furniture",
     businessLocation = "Modasa, Gujarat",
     signInTitle = "Complete Shop Management",
@@ -344,7 +344,7 @@ val EnglishStrings = AppStrings(
 
 val HindiStrings = AppStrings(
     language = AppLanguage.HI,
-    appTitle = "ARAVALLI XSALE",
+    appTitle = "Aravalli",
     businessName = "अरावली स्टील पीवीसी फर्नीचर",
     businessLocation = "मोडासा, गुजरात",
     signInTitle = "संपूर्ण शॉप मैनेजमेंट ऐप",

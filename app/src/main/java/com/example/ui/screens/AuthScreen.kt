@@ -24,6 +24,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.auth.attemptAutoSignIn
@@ -115,12 +116,22 @@ fun AuthScreen(
                                 .clip(RoundedCornerShape(14.dp)),
                             contentScale = ContentScale.Crop
                         )
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = s.appTitle,
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontFamily = OutfitFontFamily,
+                                    letterSpacing = 1.sp
+                                ),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(34.dp)
+                                    .height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(CopperBrassLight)
                             )
                             Text(
                                 text = "${s.businessName} • ${s.businessLocation}",
