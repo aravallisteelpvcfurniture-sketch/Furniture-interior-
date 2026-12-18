@@ -365,19 +365,41 @@ class ShopViewModel(
 
     fun convertMeasurementToSale(measurement: MeasurementEntity) = viewModelScope.launch {
         val parsed = com.example.util.MeasurementMetadata.parse(measurement)
-        val unit = parsed.unitMode.unitLabel
-        val title = measurement.materialSpec.ifBlank { parsed.subCategory.displayName }
-        val items = mutableListOf(
-            SaleLineItem(
-                name = title,
-                qty = measurement.totalAreaOrRft,
-                unit = unit,
-                rate = measurement.rate,
-                total = measurement.totalAreaOrRft * measurement.rate
+        val items = mutableListOf<SaleLineItem>()
+        if (parsed.items.isNotEmpty()) {
+            parsed.items.forEach { billItem ->
+                items.add(
+                    SaleLineItem(
+                        name = com.example.util.MeasurementMetadata.buildSingleItemSpec(billItem),
+                        qty = billItem.measuredQty,
+                        unit = billItem.unitMode.unitLabel,
+                        rate = billItem.rate,
+                        total = billItem.total
+                    )
+                )
+            }
+        } else {
+            items.add(
+                SaleLineItem(
+                    name = measurement.materialSpec.ifBlank { parsed.categoryLabel },
+                    qty = measurement.totalAreaOrRft,
+                    unit = parsed.unitMode.unitLabel,
+                    rate = measurement.rate,
+                    total = measurement.totalAreaOrRft * measurement.rate
+                )
             )
-        )
-        if (measurement.extraCharges > 0) {
-            items.add(SaleLineItem(name = "Fitting & Hardware Charges", qty = 1.0, unit = "Job", rate = measurement.extraCharges, total = measurement.extraCharges))
+        }
+        if (parsed.fittingCharge > 0) {
+            items.add(SaleLineItem(name = "Fitting", qty = 1.0, unit = "Job", rate = parsed.fittingCharge, total = parsed.fittingCharge))
+        }
+        if (parsed.labourCharge > 0) {
+            items.add(SaleLineItem(name = "Labour", qty = 1.0, unit = "Job", rate = parsed.labourCharge, total = parsed.labourCharge))
+        }
+        if (parsed.transportCharge > 0) {
+            items.add(SaleLineItem(name = "Transport", qty = 1.0, unit = "Job", rate = parsed.transportCharge, total = parsed.transportCharge))
+        }
+        if (parsed.otherCharge > 0) {
+            items.add(SaleLineItem(name = "Other Charges", qty = 1.0, unit = "Job", rate = parsed.otherCharge, total = parsed.otherCharge))
         }
         val matchingCustomer = customers.value.firstOrNull {
             it.name.equals(measurement.customerName, ignoreCase = true) ||

@@ -1,5 +1,6 @@
 package com.example.util
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -202,49 +203,115 @@ object PdfGenerator {
         shop: ShopSettingsEntity?
     ) {
         val doc = PdfDocument()
-        val page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create())
-        val canvas = page.canvas
+        var pageNum = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+        var canvas = page.canvas
 
-        val navyPaint = Paint().apply { color = Color.rgb(15, 41, 66); isAntiAlias = true }
+        val navyPaint = Paint().apply { color = Color.rgb(10, 38, 71); isAntiAlias = true }
+        val lightHeaderPaint = Paint().apply { color = Color.rgb(245, 243, 238); isAntiAlias = true }
+        val dividerPaint = Paint().apply { color = Color.rgb(210, 205, 196); strokeWidth = 1f }
         val whiteTitle = Paint().apply { color = Color.WHITE; textSize = 19f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
         val whiteSub = Paint().apply { color = Color.rgb(220, 232, 245); textSize = 10.5f; isAntiAlias = true }
-        val boldDark = Paint().apply { color = Color.rgb(19, 29, 39); textSize = 12f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
-        val bodyDark = Paint().apply { color = Color.rgb(45, 58, 71); textSize = 11f; isAntiAlias = true }
+        val boldDark = Paint().apply { color = Color.rgb(19, 29, 39); textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
+        val totalNavy = Paint().apply { color = Color.rgb(10, 38, 71); textSize = 13f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
+        val totalNavyRight = Paint().apply { color = Color.rgb(10, 38, 71); textSize = 13f; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.RIGHT; isAntiAlias = true }
+        val bodyDark = Paint().apply { color = Color.rgb(45, 58, 71); textSize = 10.5f; isAntiAlias = true }
+        val bodyRight = Paint().apply { color = Color.rgb(45, 58, 71); textSize = 10.5f; textAlign = Paint.Align.RIGHT; isAntiAlias = true }
 
         val parsed = MeasurementMetadata.parse(measurement)
-        val unitLabel = parsed.unitMode.unitLabel
-        val title = "${parsed.subCategory.displayName.uppercase()} MEASUREMENT QUOTE"
-        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 100f, navyPaint)
-        canvas.drawText(shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase() ?: "ARAVALLI STEEL PVC FURNITURE", 36f, 42f, whiteTitle)
-        canvas.drawText("${shop?.shopLocation ?: "Modasa, Gujarat"}  •  $title", 36f, 68f, whiteSub)
+        val shopName = shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase()
+            ?: "ARAVALLI STEEL PVC FURNITURE"
+        val shopLoc = shop?.shopLocation?.trim().orEmpty()
+        val headerSubtitle = if (shopLoc.isNotEmpty()) "$shopLoc  •  STEEL MEASUREMENT BILL" else "STEEL MEASUREMENT BILL"
 
-        val extraBreakdown = buildList {
-            if (parsed.fittingCharge > 0.0) add("Fitting ${formatRupees(parsed.fittingCharge)}")
-            if (parsed.labourCharge > 0.0) add("Labour ${formatRupees(parsed.labourCharge)}")
-            if (parsed.transportCharge > 0.0) add("Transport ${formatRupees(parsed.transportCharge)}")
-            if (parsed.otherCharge > 0.0) add("Other ${formatRupees(parsed.otherCharge)}")
-        }.joinToString(", ")
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 96f, navyPaint)
+        canvas.drawText(shopName, 36f, 40f, whiteTitle)
+        canvas.drawText(headerSubtitle, 36f, 66f, whiteSub)
 
-        var y = 138f
-        val lines = mutableListOf(
-            "Date: ${formatDate(measurement.dateMillis)}",
-            "Party Name: ${measurement.customerName}${if (measurement.customerPhone.isNotBlank()) " (${measurement.customerPhone})" else ""}",
-            "Location: ${measurement.siteLocation.ifBlank { "-" }}",
-            "Category & Spec: ${measurement.materialSpec}",
-            "Measurement: ${MeasurementMetadata.formatDimensionLine(measurement, parsed)}",
-            "Calculated Quantity: ${formatNumber(measurement.totalAreaOrRft)} $unitLabel",
-            "Rate: ${formatRupees(measurement.rate)} / $unitLabel",
-            "Extra Charges: ${formatRupees(measurement.extraCharges)}${if (extraBreakdown.isNotBlank()) " ($extraBreakdown)" else ""}",
-            "Grand Total Estimate: ${formatRupees(measurement.totalAmount)}"
+        var y = 128f
+        canvas.drawText("Date: ${formatDate(measurement.dateMillis)}", 36f, y, bodyDark)
+        y += 20f
+        canvas.drawText(
+            "Party Name: ${measurement.customerName}${if (measurement.customerPhone.isNotBlank()) "  •  Mob: ${measurement.customerPhone}" else ""}",
+            36f,
+            y,
+            boldDark
         )
-        if (parsed.plainNotes.isNotBlank()) {
-            lines.add("Notes: ${parsed.plainNotes}")
+        y += 20f
+        if (measurement.siteLocation.isNotBlank()) {
+            canvas.drawText("Address / Area: ${measurement.siteLocation}", 36f, y, bodyDark)
+            y += 20f
         }
-        lines.forEach { text ->
-            val paint = if (text.startsWith("Grand Total")) boldDark else bodyDark
-            canvas.drawText(text, 36f, y, paint)
-            y += 26f
+        y += 8f
+
+        // Table Header
+        canvas.drawRect(36f, y - 14f, PAGE_WIDTH - 36f, y + 8f, lightHeaderPaint)
+        canvas.drawText("#  Item / Category", 42f, y, boldDark)
+        canvas.drawText("Measurement", 230f, y, boldDark)
+        canvas.drawText("Rate", 385f, y, boldDark)
+        canvas.drawText("Amount", PAGE_WIDTH - 42f, y, Paint(boldDark).apply { textAlign = Paint.Align.RIGHT })
+        y += 22f
+
+        val itemsToPrint = parsed.items.ifEmpty {
+            listOf(
+                MeasurementBillItem(
+                    categoryOption = parsed.subCategory,
+                    categoryLabel = parsed.categoryLabel,
+                    unitMode = parsed.unitMode,
+                    primaryInput = measurement.lengthFt,
+                    secondaryInput = measurement.heightFt,
+                    measuredQty = measurement.totalAreaOrRft,
+                    rate = measurement.rate,
+                    total = measurement.totalAreaOrRft * measurement.rate
+                )
+            )
         }
+
+        itemsToPrint.forEachIndexed { idx, item ->
+            if (y > PAGE_HEIGHT - 120f) {
+                doc.finishPage(page)
+                pageNum += 1
+                page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+                canvas = page.canvas
+                y = 48f
+            }
+            val labelText = "${idx + 1}. ${item.categoryLabel}".take(28)
+            val qtyText = MeasurementMetadata.formatItemQuantitySummary(item).take(26)
+            val rateText = "${formatRupees(item.rate)}/${item.unitMode.unitLabel}"
+            val amtText = formatRupees(item.total)
+
+            canvas.drawText(labelText, 42f, y, bodyDark)
+            canvas.drawText(qtyText, 230f, y, bodyDark)
+            canvas.drawText(rateText, 385f, y, bodyDark)
+            canvas.drawText(amtText, PAGE_WIDTH - 42f, y, bodyRight)
+            y += 22f
+        }
+
+        canvas.drawLine(36f, y, PAGE_WIDTH - 36f, y, dividerPaint)
+        y += 20f
+
+        val itemsTotal = itemsToPrint.sumOf { it.total }
+        canvas.drawText("Items Total", 36f, y, boldDark)
+        canvas.drawText(formatRupees(itemsTotal), PAGE_WIDTH - 42f, y, Paint(boldDark).apply { textAlign = Paint.Align.RIGHT })
+        y += 20f
+
+        // Print ONLY individual charges > 0 with NO "Extra Charges" heading
+        val chargeRows = listOfNotNull(
+            if (parsed.fittingCharge > 0.0) "Fitting" to parsed.fittingCharge else null,
+            if (parsed.labourCharge > 0.0) "Labour" to parsed.labourCharge else null,
+            if (parsed.transportCharge > 0.0) "Transport" to parsed.transportCharge else null,
+            if (parsed.otherCharge > 0.0) "Other Charges" to parsed.otherCharge else null
+        )
+        chargeRows.forEach { (label, amount) ->
+            canvas.drawText(label, 36f, y, bodyDark)
+            canvas.drawText(formatRupees(amount), PAGE_WIDTH - 42f, y, bodyRight)
+            y += 20f
+        }
+
+        canvas.drawLine(36f, y, PAGE_WIDTH - 36f, y, dividerPaint)
+        y += 22f
+        canvas.drawText("Total Amount", 36f, y, totalNavy)
+        canvas.drawText(formatRupees(measurement.totalAmount), PAGE_WIDTH - 42f, y, totalNavyRight)
 
         doc.finishPage(page)
         doc.writeTo(outputStream)
@@ -309,9 +376,53 @@ object PdfGenerator {
 
     fun shareMeasurementPdf(context: Context, measurement: MeasurementEntity, shop: ShopSettingsEntity?) {
         val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
-        val file = File(dir, "Quote_${measurement.id}.pdf")
+        val file = File(dir, "Bill_${measurement.id}.pdf")
         FileOutputStream(file).use { writeMeasurementPdf(it, measurement, shop) }
-        sharePdfFile(context, file, "Measurement Quote - ${measurement.customerName}")
+        sharePdfFile(context, file, "Steel Measurement Bill - ${measurement.customerName}")
+    }
+
+    fun shareMeasurementWhatsAppPdf(context: Context, measurement: MeasurementEntity, shop: ShopSettingsEntity?) {
+        val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
+        val file = File(dir, "Bill_${measurement.id}.pdf")
+        FileOutputStream(file).use { writeMeasurementPdf(it, measurement, shop) }
+
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val digits = measurement.customerPhone.filter { it.isDigit() }
+        val waNumber = if (digits.length >= 10) "91${digits.takeLast(10)}" else null
+        val title = "Steel Measurement Bill - ${measurement.customerName}"
+        val messageText = "Aravalli Steel PVC Furniture • Steel Measurement Bill for ${measurement.customerName} (${formatRupees(measurement.totalAmount)})"
+
+        val baseIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, messageText)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (waNumber != null) {
+                putExtra("jid", "$waNumber@s.whatsapp.net")
+            }
+        }
+
+        var launched = false
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            try {
+                context.startActivity(Intent(baseIntent).apply { setPackage(pkg) })
+                launched = true
+                break
+            } catch (_: ActivityNotFoundException) {
+                // Try next WhatsApp package or fallback chooser
+            }
+        }
+        if (!launched) {
+            val fallback = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                putExtra(Intent.EXTRA_TEXT, messageText)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(fallback, title))
+        }
     }
 
     fun shareReportPdf(

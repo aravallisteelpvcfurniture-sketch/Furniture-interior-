@@ -129,90 +129,86 @@ class AravalliShopRobolectricTest {
 
     @Test
     fun `steel measurement popup categories and extra charges persist accurately`() = runTest {
-        val doorNotes = com.example.util.MeasurementMetadata.encodeNotes(
-            subCategory = com.example.util.MeasurementCategoryOption.DOORS,
-            unitMode = com.example.util.MeasurementUnitMode.WEIGHT_KG,
+        val grillSqFt = (12.0 / 12.0) * (36.0 / 12.0) // 3.00 Sq Ft
+        val items = listOf(
+            com.example.util.MeasurementBillItem(
+                categoryOption = com.example.util.MeasurementCategoryOption.GRILL_GARRILL,
+                categoryLabel = "Grill / Garrill",
+                unitMode = com.example.util.MeasurementUnitMode.SQ_FT,
+                primaryInput = 12.0,
+                secondaryInput = 36.0,
+                measuredQty = grillSqFt,
+                rate = 400.0,
+                total = grillSqFt * 400.0 // 1200.0
+            ),
+            com.example.util.MeasurementBillItem(
+                categoryOption = com.example.util.MeasurementCategoryOption.STEEL_FURNITURE,
+                categoryLabel = "Custom Steel Rack",
+                unitMode = com.example.util.MeasurementUnitMode.QTY,
+                primaryInput = 4.0,
+                secondaryInput = 0.0,
+                measuredQty = 4.0,
+                rate = 1500.0,
+                total = 6000.0
+            ),
+            com.example.util.MeasurementBillItem(
+                categoryOption = com.example.util.MeasurementCategoryOption.DOORS,
+                categoryLabel = "Doors",
+                unitMode = com.example.util.MeasurementUnitMode.WEIGHT_KG,
+                primaryInput = 80.0,
+                secondaryInput = 0.0,
+                measuredQty = 80.0,
+                rate = 250.0,
+                total = 20000.0
+            )
+        )
+        val encodedNotes = com.example.util.MeasurementMetadata.encodeBillNotes(
+            customCategory = "Custom Steel Rack",
             fitting = 500.0,
             labour = 700.0,
             transport = 300.0,
-            other = 100.0
+            other = 100.0,
+            items = items
         )
-        val door = MeasurementEntity(
-            id = "msr_door_kg",
+        val multiBill = MeasurementEntity(
+            id = "msr_multi_bill_1",
             userId = testUid,
-            category = com.example.util.MeasurementCategoryOption.DOORS.storageCategory,
+            category = "STEEL_RAILING",
             customerName = "Bharatbhai",
             customerPhone = "9825012345",
-            siteLocation = com.example.util.MeasurementMetadata.combineSiteLocation("GIDC Plot 4", "Modasa"),
-            materialSpec = com.example.util.MeasurementMetadata.buildMaterialSpec(
-                com.example.util.MeasurementCategoryOption.DOORS,
-                com.example.util.MeasurementUnitMode.WEIGHT_KG,
-                80.0,
-                0.0,
-                80.0
-            ),
-            lengthFt = 80.0,
-            heightFt = 0.0,
-            quantity = 1,
-            totalAreaOrRft = 80.0,
-            rate = 250.0,
+            siteLocation = com.example.util.MeasurementMetadata.combineSiteLocation("GIDC Plot 4", "Himatnagar"),
+            materialSpec = com.example.util.MeasurementMetadata.buildBillMaterialSpec(items),
+            lengthFt = 1.0,
+            heightFt = 3.0,
+            quantity = items.size,
+            totalAreaOrRft = items.sumOf { it.measuredQty },
+            rate = 0.0,
             extraCharges = 1600.0,
-            notes = doorNotes
+            notes = encodedNotes
         )
 
-        val grillSqFt = 10.0 * 6.0
-        val grill = MeasurementEntity(
-            id = "msr_grill_sqft",
-            userId = testUid,
-            category = com.example.util.MeasurementCategoryOption.GRILL_GARRILL.storageCategory,
-            customerName = "Kishorbhai",
-            siteLocation = com.example.util.MeasurementMetadata.combineSiteLocation("Shastri Nagar", "Himatnagar"),
-            materialSpec = com.example.util.MeasurementMetadata.buildMaterialSpec(
-                com.example.util.MeasurementCategoryOption.GRILL_GARRILL,
-                com.example.util.MeasurementUnitMode.SQ_FT,
-                10.0,
-                6.0,
-                grillSqFt
-            ),
-            lengthFt = 10.0,
-            heightFt = 6.0,
-            quantity = 1,
-            totalAreaOrRft = grillSqFt,
-            rate = 420.0,
-            extraCharges = 950.0,
-            notes = com.example.util.MeasurementMetadata.encodeNotes(
-                com.example.util.MeasurementCategoryOption.GRILL_GARRILL,
-                com.example.util.MeasurementUnitMode.SQ_FT,
-                fitting = 500.0,
-                labour = 450.0,
-                transport = 0.0,
-                other = 0.0
-            )
-        )
+        repository.saveMeasurement(multiBill)
 
-        repository.saveMeasurement(door)
-        repository.saveMeasurement(grill)
+        val saved = repository.observeMeasurements(testUid).first().first { it.id == "msr_multi_bill_1" }
+        // Items = 1200 + 6000 + 20000 = 27200; Charges = 500 + 700 + 300 + 100 = 1600 -> Total = 28800
+        assertEquals(28800.0, saved.totalAmount, 0.01)
 
-        val saved = repository.observeMeasurements(testUid).first()
-        val savedDoor = saved.first { it.id == "msr_door_kg" }
-        val savedGrill = saved.first { it.id == "msr_grill_sqft" }
+        val parsed = com.example.util.MeasurementMetadata.parse(saved)
+        assertEquals(3, parsed.items.size)
+        assertEquals(3.0, parsed.items[0].measuredQty, 0.01)
+        assertEquals("Custom Steel Rack", parsed.items[1].categoryLabel)
+        assertEquals("Himatnagar", parsed.cityArea)
+        assertEquals(500.0, parsed.fittingCharge, 0.01)
+        assertEquals(700.0, parsed.labourCharge, 0.01)
+        assertEquals(300.0, parsed.transportCharge, 0.01)
+        assertEquals(100.0, parsed.otherCharge, 0.01)
 
-        // Door: 80 Kg * 250 + 1600 = 21600
-        assertEquals(80.0, savedDoor.totalAreaOrRft, 0.01)
-        assertEquals(21600.0, savedDoor.totalAmount, 0.01)
-        val parsedDoor = com.example.util.MeasurementMetadata.parse(savedDoor)
-        assertEquals(com.example.util.MeasurementCategoryOption.DOORS, parsedDoor.subCategory)
-        assertEquals(com.example.util.MeasurementUnitMode.WEIGHT_KG, parsedDoor.unitMode)
-        assertEquals("GIDC Plot 4", parsedDoor.address)
-        assertEquals("Modasa", parsedDoor.cityArea)
-        assertEquals(500.0, parsedDoor.fittingCharge, 0.01)
-        assertEquals(700.0, parsedDoor.labourCharge, 0.01)
-        assertEquals(300.0, parsedDoor.transportCharge, 0.01)
-        assertEquals(100.0, parsedDoor.otherCharge, 0.01)
-
-        // Grill: (10 * 6 = 60 Sq.Ft) * 420 + 950 = 26150
-        assertEquals(60.0, savedGrill.totalAreaOrRft, 0.01)
-        assertEquals(26150.0, savedGrill.totalAmount, 0.01)
+        val spec = com.example.util.MeasurementMetadata.buildBillMaterialSpec(parsed.items)
+        assertTrue(spec.contains("3 Items"))
+        val dimLine = com.example.util.MeasurementMetadata.formatDimensionLine(saved, parsed)
+        assertTrue(dimLine.contains("Grill / Garrill"))
+        assertTrue(dimLine.contains("Custom Steel Rack"))
+        assertTrue(dimLine.contains("Doors"))
     }
 
     @Test

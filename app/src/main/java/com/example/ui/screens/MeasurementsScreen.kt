@@ -141,6 +141,11 @@ fun MeasurementsScreen(
                 showDialog = false
                 PdfGenerator.shareMeasurementPdf(context, saved, shop)
             },
+            onShareWhatsApp = { saved ->
+                viewModel.saveMeasurement(saved)
+                showDialog = false
+                PdfGenerator.shareMeasurementWhatsAppPdf(context, saved, shop)
+            },
             onDismiss = { showDialog = false }
         )
     }
