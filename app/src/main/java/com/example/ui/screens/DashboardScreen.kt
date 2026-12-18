@@ -225,6 +225,7 @@ fun DashboardScreen(
             val actions = listOf(
                 QuickActionItem(s.aiAssistantTitle, Icons.Filled.AutoAwesome, CopperBrass, "ai_assistant"),
                 QuickActionItem(s.steelRailing, Icons.Filled.Straighten, AravalliNavy, "measurements"),
+                QuickActionItem(s.aluminiumBalcony, Icons.Filled.Window, BrushedSteel, "measurements_balcony"),
                 QuickActionItem(s.interiorEstimate, Icons.Filled.Kitchen, CopperBrass, "estimates"),
                 QuickActionItem(s.reportsTitle, Icons.Filled.Assessment, SyncOnlineTeal, "reports"),
                 QuickActionItem(s.staffAttendance, Icons.Filled.Groups, BrushedSteel, "staff"),

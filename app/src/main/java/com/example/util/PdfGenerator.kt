@@ -211,24 +211,33 @@ object PdfGenerator {
         val lightHeaderPaint = Paint().apply { color = Color.rgb(245, 243, 238); isAntiAlias = true }
         val dividerPaint = Paint().apply { color = Color.rgb(210, 205, 196); strokeWidth = 1f }
         val whiteTitle = Paint().apply { color = Color.WHITE; textSize = 19f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
-        val whiteSub = Paint().apply { color = Color.rgb(220, 232, 245); textSize = 10.5f; isAntiAlias = true }
+        val whiteSub = Paint().apply { color = Color.rgb(220, 232, 245); textSize = 10f; isAntiAlias = true }
         val boldDark = Paint().apply { color = Color.rgb(19, 29, 39); textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
         val totalNavy = Paint().apply { color = Color.rgb(10, 38, 71); textSize = 13f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
         val totalNavyRight = Paint().apply { color = Color.rgb(10, 38, 71); textSize = 13f; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.RIGHT; isAntiAlias = true }
         val bodyDark = Paint().apply { color = Color.rgb(45, 58, 71); textSize = 10.5f; isAntiAlias = true }
         val bodyRight = Paint().apply { color = Color.rgb(45, 58, 71); textSize = 10.5f; textAlign = Paint.Align.RIGHT; isAntiAlias = true }
 
-        val parsed = MeasurementMetadata.parse(measurement)
+        val isWinBill = WindowBillMetadata.isWindowBill(measurement) || measurement.category == "ALUMINIUM_GLASS_BALCONY"
         val shopName = shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase()
             ?: "ARAVALLI STEEL PVC FURNITURE"
-        val shopLoc = shop?.shopLocation?.trim().orEmpty()
-        val headerSubtitle = if (shopLoc.isNotEmpty()) "$shopLoc  •  STEEL MEASUREMENT BILL" else "STEEL MEASUREMENT BILL"
+
+        val headerSubtitle = if (isWinBill) {
+            "Shyam Arcade, 14, Meghraj Road, Modasa, Gujarat 383315 • 9574514191"
+        } else {
+            val shopLoc = shop?.shopLocation?.trim().orEmpty()
+            if (shopLoc.isNotEmpty()) "$shopLoc  •  STEEL MEASUREMENT BILL" else "STEEL MEASUREMENT BILL"
+        }
 
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 96f, navyPaint)
         canvas.drawText(shopName, 36f, 40f, whiteTitle)
         canvas.drawText(headerSubtitle, 36f, 66f, whiteSub)
 
         var y = 128f
+        if (isWinBill) {
+            canvas.drawText("ALUMINIUM WINDOWS & DOORS BILL", 36f, y, boldDark)
+            y += 20f
+        }
         canvas.drawText("Date: ${formatDate(measurement.dateMillis)}", 36f, y, bodyDark)
         y += 20f
         canvas.drawText(
@@ -246,61 +255,115 @@ object PdfGenerator {
 
         // Table Header
         canvas.drawRect(36f, y - 14f, PAGE_WIDTH - 36f, y + 8f, lightHeaderPaint)
-        canvas.drawText("#  Item / Category", 42f, y, boldDark)
-        canvas.drawText("Measurement", 230f, y, boldDark)
-        canvas.drawText("Rate", 385f, y, boldDark)
+        canvas.drawText(if (isWinBill) "#  Window / Door" else "#  Item / Category", 42f, y, boldDark)
+        canvas.drawText("Measurement", 225f, y, boldDark)
+        canvas.drawText("Rate", 388f, y, boldDark)
         canvas.drawText("Amount", PAGE_WIDTH - 42f, y, Paint(boldDark).apply { textAlign = Paint.Align.RIGHT })
         y += 22f
 
-        val itemsToPrint = parsed.items.ifEmpty {
-            listOf(
-                MeasurementBillItem(
-                    categoryOption = parsed.subCategory,
-                    categoryLabel = parsed.categoryLabel,
-                    unitMode = parsed.unitMode,
-                    primaryInput = measurement.lengthFt,
-                    secondaryInput = measurement.heightFt,
-                    measuredQty = measurement.totalAreaOrRft,
-                    rate = measurement.rate,
-                    total = measurement.totalAreaOrRft * measurement.rate
+        val itemsTotal: Double
+        val fittingAmt: Double
+        val labourAmt: Double
+        val transportAmt: Double
+        val otherAmt: Double
+
+        if (isWinBill) {
+            val winParsed = WindowBillMetadata.parse(measurement)
+            fittingAmt = winParsed.fittingCharge
+            labourAmt = winParsed.labourCharge
+            transportAmt = winParsed.transportCharge
+            otherAmt = winParsed.otherCharge
+
+            val winItems = winParsed.items.ifEmpty {
+                listOf(
+                    WindowBillItem(
+                        typeOption = winParsed.primaryType,
+                        windowLabel = winParsed.windowLabel,
+                        widthInch = measurement.lengthFt * 12.0,
+                        heightInch = measurement.heightFt * 12.0,
+                        qty = measurement.quantity.coerceAtLeast(1),
+                        ratePerSqFt = measurement.rate
+                    )
                 )
-            )
-        }
-
-        itemsToPrint.forEachIndexed { idx, item ->
-            if (y > PAGE_HEIGHT - 120f) {
-                doc.finishPage(page)
-                pageNum += 1
-                page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
-                canvas = page.canvas
-                y = 48f
             }
-            val labelText = "${idx + 1}. ${item.categoryLabel}".take(28)
-            val qtyText = MeasurementMetadata.formatItemQuantitySummary(item).take(26)
-            val rateText = "${formatRupees(item.rate)}/${item.unitMode.unitLabel}"
-            val amtText = formatRupees(item.total)
 
-            canvas.drawText(labelText, 42f, y, bodyDark)
-            canvas.drawText(qtyText, 230f, y, bodyDark)
-            canvas.drawText(rateText, 385f, y, bodyDark)
-            canvas.drawText(amtText, PAGE_WIDTH - 42f, y, bodyRight)
-            y += 22f
+            winItems.forEachIndexed { idx, item ->
+                if (y > PAGE_HEIGHT - 120f) {
+                    doc.finishPage(page)
+                    pageNum += 1
+                    page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+                    canvas = page.canvas
+                    y = 48f
+                }
+                val labelText = "${idx + 1}. ${item.windowLabel}".take(28)
+                val qtyText = WindowBillMetadata.formatItemSummary(item).take(27)
+                val rateText = "${formatRupees(item.ratePerSqFt)}/Sq.Ft"
+                val amtText = formatRupees(item.totalAmount)
+
+                canvas.drawText(labelText, 42f, y, bodyDark)
+                canvas.drawText(qtyText, 225f, y, bodyDark)
+                canvas.drawText(rateText, 388f, y, bodyDark)
+                canvas.drawText(amtText, PAGE_WIDTH - 42f, y, bodyRight)
+                y += 22f
+            }
+            itemsTotal = winItems.sumOf { it.totalAmount }
+        } else {
+            val parsed = MeasurementMetadata.parse(measurement)
+            fittingAmt = parsed.fittingCharge
+            labourAmt = parsed.labourCharge
+            transportAmt = parsed.transportCharge
+            otherAmt = parsed.otherCharge
+
+            val itemsToPrint = parsed.items.ifEmpty {
+                listOf(
+                    MeasurementBillItem(
+                        categoryOption = parsed.subCategory,
+                        categoryLabel = parsed.categoryLabel,
+                        unitMode = parsed.unitMode,
+                        primaryInput = measurement.lengthFt,
+                        secondaryInput = measurement.heightFt,
+                        measuredQty = measurement.totalAreaOrRft,
+                        rate = measurement.rate,
+                        total = measurement.totalAreaOrRft * measurement.rate
+                    )
+                )
+            }
+
+            itemsToPrint.forEachIndexed { idx, item ->
+                if (y > PAGE_HEIGHT - 120f) {
+                    doc.finishPage(page)
+                    pageNum += 1
+                    page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+                    canvas = page.canvas
+                    y = 48f
+                }
+                val labelText = "${idx + 1}. ${item.categoryLabel}".take(28)
+                val qtyText = MeasurementMetadata.formatItemQuantitySummary(item).take(27)
+                val rateText = "${formatRupees(item.rate)}/${item.unitMode.unitLabel}"
+                val amtText = formatRupees(item.total)
+
+                canvas.drawText(labelText, 42f, y, bodyDark)
+                canvas.drawText(qtyText, 225f, y, bodyDark)
+                canvas.drawText(rateText, 388f, y, bodyDark)
+                canvas.drawText(amtText, PAGE_WIDTH - 42f, y, bodyRight)
+                y += 22f
+            }
+            itemsTotal = itemsToPrint.sumOf { it.total }
         }
 
         canvas.drawLine(36f, y, PAGE_WIDTH - 36f, y, dividerPaint)
         y += 20f
 
-        val itemsTotal = itemsToPrint.sumOf { it.total }
-        canvas.drawText("Items Total", 36f, y, boldDark)
+        canvas.drawText(if (isWinBill) "Windows / Items Total" else "Items Total", 36f, y, boldDark)
         canvas.drawText(formatRupees(itemsTotal), PAGE_WIDTH - 42f, y, Paint(boldDark).apply { textAlign = Paint.Align.RIGHT })
         y += 20f
 
-        // Print ONLY individual charges > 0 with NO "Extra Charges" heading
+        // Print ONLY individual charges > 0 with NO Extra Charges heading
         val chargeRows = listOfNotNull(
-            if (parsed.fittingCharge > 0.0) "Fitting" to parsed.fittingCharge else null,
-            if (parsed.labourCharge > 0.0) "Labour" to parsed.labourCharge else null,
-            if (parsed.transportCharge > 0.0) "Transport" to parsed.transportCharge else null,
-            if (parsed.otherCharge > 0.0) "Other Charges" to parsed.otherCharge else null
+            if (fittingAmt > 0.0) "Fitting" to fittingAmt else null,
+            if (labourAmt > 0.0) "Labour" to labourAmt else null,
+            if (transportAmt > 0.0) "Transport" to transportAmt else null,
+            if (otherAmt > 0.0) "Other Charges" to otherAmt else null
         )
         chargeRows.forEach { (label, amount) ->
             canvas.drawText(label, 36f, y, bodyDark)
@@ -378,7 +441,12 @@ object PdfGenerator {
         val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
         val file = File(dir, "Bill_${measurement.id}.pdf")
         FileOutputStream(file).use { writeMeasurementPdf(it, measurement, shop) }
-        sharePdfFile(context, file, "Steel Measurement Bill - ${measurement.customerName}")
+        val label = if (WindowBillMetadata.isWindowBill(measurement) || measurement.category == "ALUMINIUM_GLASS_BALCONY") {
+            "Aluminium Windows Bill"
+        } else {
+            "Steel Measurement Bill"
+        }
+        sharePdfFile(context, file, "$label - ${measurement.customerName}")
     }
 
     fun shareMeasurementWhatsAppPdf(context: Context, measurement: MeasurementEntity, shop: ShopSettingsEntity?) {
@@ -389,8 +457,10 @@ object PdfGenerator {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val digits = measurement.customerPhone.filter { it.isDigit() }
         val waNumber = if (digits.length >= 10) "91${digits.takeLast(10)}" else null
-        val title = "Steel Measurement Bill - ${measurement.customerName}"
-        val messageText = "Aravalli Steel PVC Furniture • Steel Measurement Bill for ${measurement.customerName} (${formatRupees(measurement.totalAmount)})"
+        val isWinBill = WindowBillMetadata.isWindowBill(measurement) || measurement.category == "ALUMINIUM_GLASS_BALCONY"
+        val billTitle = if (isWinBill) "Aluminium Windows Bill" else "Steel Measurement Bill"
+        val title = "$billTitle - ${measurement.customerName}"
+        val messageText = "Aravalli Steel PVC Furniture • $billTitle for ${measurement.customerName} (${formatRupees(measurement.totalAmount)})"
 
         val baseIntent = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
