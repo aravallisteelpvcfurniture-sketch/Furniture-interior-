@@ -212,76 +212,6 @@ class AravalliShopRobolectricTest {
     }
 
     @Test
-    fun `aluminium windows bill and charges persist accurately`() = runTest {
-        val winItems = listOf(
-            com.example.util.WindowBillItem(
-                typeOption = com.example.util.WindowDoorTypeOption.SLIDING_WINDOW,
-                windowLabel = "Sliding Window",
-                widthInch = 36.0,
-                heightInch = 48.0,
-                qty = 2,
-                ratePerSqFt = 450.0
-            ),
-            com.example.util.WindowBillItem(
-                typeOption = com.example.util.WindowDoorTypeOption.BATHROOM_DOORS,
-                windowLabel = "Frosted Bathroom Door",
-                widthInch = 24.0,
-                heightInch = 72.0,
-                qty = 1,
-                ratePerSqFt = 500.0
-            )
-        )
-        // Item 1: (36/12)*(48/12) = 12 Sq.Ft * 2 = 24 Sq.Ft * 450 = 10800
-        // Item 2: (24/12)*(72/12) = 12 Sq.Ft * 1 = 12 Sq.Ft * 500 = 6000
-        // Items total = 16800; Charges = 400 + 600 + 250 + 0 = 1250 -> Grand Total = 18050
-        assertEquals(12.0, winItems[0].singleSqFt, 0.01)
-        assertEquals(24.0, winItems[0].totalSqFt, 0.01)
-        assertEquals(10800.0, winItems[0].totalAmount, 0.01)
-        assertEquals(12.0, winItems[1].singleSqFt, 0.01)
-        assertEquals(6000.0, winItems[1].totalAmount, 0.01)
-
-        val encodedNotes = com.example.util.WindowBillMetadata.encodeNotes(
-            customType = "Frosted Bathroom Door",
-            fitting = 400.0,
-            labour = 600.0,
-            transport = 250.0,
-            other = 0.0,
-            items = winItems
-        )
-        val winEntity = MeasurementEntity(
-            id = "msr_win_bill_1",
-            userId = testUid,
-            category = "ALUMINIUM_GLASS_BALCONY",
-            customerName = "Maheshbhai",
-            customerPhone = "9876543210",
-            siteLocation = com.example.util.MeasurementMetadata.combineSiteLocation("Station Road", "Himatnagar"),
-            materialSpec = com.example.util.WindowBillMetadata.buildMaterialSpec(winItems),
-            lengthFt = 3.0,
-            heightFt = 4.0,
-            quantity = 3,
-            totalAreaOrRft = 36.0,
-            rate = 0.0,
-            extraCharges = 1250.0,
-            notes = encodedNotes
-        )
-
-        repository.saveMeasurement(winEntity)
-
-        val saved = repository.observeMeasurements(testUid).first().first { it.id == "msr_win_bill_1" }
-        assertEquals(18050.0, saved.totalAmount, 0.01)
-
-        val parsed = com.example.util.WindowBillMetadata.parse(saved)
-        assertEquals(2, parsed.items.size)
-        assertEquals("Sliding Window", parsed.items[0].windowLabel)
-        assertEquals("Frosted Bathroom Door", parsed.items[1].windowLabel)
-        assertEquals("Himatnagar", parsed.areaOrCity)
-        assertEquals(400.0, parsed.fittingCharge, 0.01)
-        assertEquals(600.0, parsed.labourCharge, 0.01)
-        assertEquals(250.0, parsed.transportCharge, 0.01)
-        assertEquals(0.0, parsed.otherCharge, 0.01)
-    }
-
-    @Test
     fun `staff attendance deterministic upsert prevents duplicate entries for same day`() = runTest {
         val staff = StaffEntity(id = "stf_1", userId = testUid, name = "Vikram Fitter", dailyWage = 700.0)
         repository.saveStaff(staff)
@@ -355,6 +285,76 @@ class AravalliShopRobolectricTest {
 
         val formatted = com.example.util.formatRupees(125000.0)
         assertTrue("Expected rupee symbol in $formatted", formatted.contains("₹") || formatted.contains("1,25,000"))
+    }
+
+    @Test
+    fun `pvc measurement pop sheet packing nag mode and estimate persistence work accurately`() = runTest {
+        assertEquals(15, com.example.util.PvcCategory.entries.size)
+        assertTrue(com.example.util.PvcCategory.BASKET.isNagMode)
+        assertTrue(com.example.util.PvcCategory.DROVAR.isNagMode)
+        assertFalse(com.example.util.PvcCategory.MODULAR_KITCHEN.isNagMode)
+
+        // Box mode: 30" H x 36" W x 22" D, 1 Shelf, Qty 1 -> Area = (30*36)/144 = 7.5 SqFt
+        // Doors: 36" > 25" splits into 2 doors (18" x 30") -> fits 2 per 22x78 sheet => 1 door sheet
+        // Box pieces: 2*(30x22) + 3*(36x22) => fits into 2 sheets of 22x96
+        val kitchenBox = com.example.util.PvcBillItem(
+            category = com.example.util.PvcCategory.MODULAR_KITCHEN,
+            isBoxMode = true,
+            heightIn = 30.0,
+            widthIn = 36.0,
+            depthIn = 22.0,
+            shelves = 1,
+            qty = 1,
+            rate = 1200.0,
+            note = "Sink unit"
+        )
+        assertEquals(7.5, kitchenBox.areaSqFt, 0.01)
+        assertEquals(1, kitchenBox.doorSheets)
+        assertEquals(2, kitchenBox.boxSheets)
+        assertEquals(9000.0, kitchenBox.totalAmount, 0.01)
+
+        val basketNag = com.example.util.PvcBillItem(
+            category = com.example.util.PvcCategory.BASKET,
+            isBoxMode = false,
+            heightIn = 0.0,
+            widthIn = 0.0,
+            depthIn = 0.0,
+            shelves = 0,
+            qty = 4,
+            rate = 1500.0,
+            note = "SS 304 cutlery"
+        )
+        assertEquals(6000.0, basketNag.totalAmount, 0.01)
+
+        val entity = com.example.util.PvcEstimateCodec.buildEntity(
+            existing = null,
+            estimateNumber = "EST-502",
+            partyName = "Ketan Patel",
+            partyPhone = "9825098250",
+            partyAddress = "Shyam Arcade, Modasa",
+            items = listOf(kitchenBox, basketNag)
+        ).copy(userId = testUid)
+        repository.saveEstimate(entity)
+
+        val saved = repository.observeEstimates(testUid).first().first { it.estimateNumber == "EST-502" }
+        assertEquals(15000.0, saved.totalAmount, 0.01)
+        assertEquals(0.0, saved.gstPercent, 0.01)
+
+        val parsed = com.example.util.PvcEstimateCodec.parseEstimate(saved)
+        assertTrue(parsed.isPvcPop)
+        assertEquals("Shyam Arcade, Modasa", parsed.partyAddress)
+        assertEquals(2, parsed.items.size)
+        assertEquals("Sink unit", parsed.items[0].note)
+        assertEquals(4, parsed.items[1].qty)
+
+        val waText = com.example.util.PvcEstimateCodec.formatWhatsAppBillText(
+            partyName = parsed.partyName,
+            partyPhone = parsed.partyPhone,
+            partyAddress = parsed.partyAddress,
+            items = parsed.items
+        )
+        val waUrl = com.example.util.PvcEstimateCodec.buildWhatsAppUrl("9825098250", waText)
+        assertTrue(waUrl.startsWith("https://wa.me/919825098250?text="))
     }
 
     @Test

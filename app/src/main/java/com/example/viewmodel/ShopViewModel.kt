@@ -364,83 +364,42 @@ class ShopViewModel(
     }
 
     fun convertMeasurementToSale(measurement: MeasurementEntity) = viewModelScope.launch {
+        val parsed = com.example.util.MeasurementMetadata.parse(measurement)
         val items = mutableListOf<SaleLineItem>()
-        val fittingAmt: Double
-        val labourAmt: Double
-        val transportAmt: Double
-        val otherAmt: Double
-
-        if (com.example.util.WindowBillMetadata.isWindowBill(measurement)) {
-            val winParsed = com.example.util.WindowBillMetadata.parse(measurement)
-            fittingAmt = winParsed.fittingCharge
-            labourAmt = winParsed.labourCharge
-            transportAmt = winParsed.transportCharge
-            otherAmt = winParsed.otherCharge
-            if (winParsed.items.isNotEmpty()) {
-                winParsed.items.forEach { winItem ->
-                    items.add(
-                        SaleLineItem(
-                            name = "${winItem.windowLabel} (${com.example.util.WindowBillMetadata.formatItemSummary(winItem)})",
-                            qty = winItem.totalSqFt,
-                            unit = "Sq.Ft",
-                            rate = winItem.ratePerSqFt,
-                            total = winItem.totalAmount
-                        )
-                    )
-                }
-            } else {
+        if (parsed.items.isNotEmpty()) {
+            parsed.items.forEach { billItem ->
                 items.add(
                     SaleLineItem(
-                        name = measurement.materialSpec.ifBlank { winParsed.windowLabel },
-                        qty = measurement.totalAreaOrRft,
-                        unit = "Sq.Ft",
-                        rate = measurement.rate,
-                        total = measurement.totalAreaOrRft * measurement.rate
+                        name = com.example.util.MeasurementMetadata.buildSingleItemSpec(billItem),
+                        qty = billItem.measuredQty,
+                        unit = billItem.unitMode.unitLabel,
+                        rate = billItem.rate,
+                        total = billItem.total
                     )
                 )
             }
         } else {
-            val parsed = com.example.util.MeasurementMetadata.parse(measurement)
-            fittingAmt = parsed.fittingCharge
-            labourAmt = parsed.labourCharge
-            transportAmt = parsed.transportCharge
-            otherAmt = parsed.otherCharge
-            if (parsed.items.isNotEmpty()) {
-                parsed.items.forEach { billItem ->
-                    items.add(
-                        SaleLineItem(
-                            name = com.example.util.MeasurementMetadata.buildSingleItemSpec(billItem),
-                            qty = billItem.measuredQty,
-                            unit = billItem.unitMode.unitLabel,
-                            rate = billItem.rate,
-                            total = billItem.total
-                        )
-                    )
-                }
-            } else {
-                items.add(
-                    SaleLineItem(
-                        name = measurement.materialSpec.ifBlank { parsed.categoryLabel },
-                        qty = measurement.totalAreaOrRft,
-                        unit = parsed.unitMode.unitLabel,
-                        rate = measurement.rate,
-                        total = measurement.totalAreaOrRft * measurement.rate
-                    )
+            items.add(
+                SaleLineItem(
+                    name = measurement.materialSpec.ifBlank { parsed.categoryLabel },
+                    qty = measurement.totalAreaOrRft,
+                    unit = parsed.unitMode.unitLabel,
+                    rate = measurement.rate,
+                    total = measurement.totalAreaOrRft * measurement.rate
                 )
-            }
+            )
         }
-
-        if (fittingAmt > 0) {
-            items.add(SaleLineItem(name = "Fitting", qty = 1.0, unit = "Job", rate = fittingAmt, total = fittingAmt))
+        if (parsed.fittingCharge > 0) {
+            items.add(SaleLineItem(name = "Fitting", qty = 1.0, unit = "Job", rate = parsed.fittingCharge, total = parsed.fittingCharge))
         }
-        if (labourAmt > 0) {
-            items.add(SaleLineItem(name = "Labour", qty = 1.0, unit = "Job", rate = labourAmt, total = labourAmt))
+        if (parsed.labourCharge > 0) {
+            items.add(SaleLineItem(name = "Labour", qty = 1.0, unit = "Job", rate = parsed.labourCharge, total = parsed.labourCharge))
         }
-        if (transportAmt > 0) {
-            items.add(SaleLineItem(name = "Transport", qty = 1.0, unit = "Job", rate = transportAmt, total = transportAmt))
+        if (parsed.transportCharge > 0) {
+            items.add(SaleLineItem(name = "Transport", qty = 1.0, unit = "Job", rate = parsed.transportCharge, total = parsed.transportCharge))
         }
-        if (otherAmt > 0) {
-            items.add(SaleLineItem(name = "Other Charges", qty = 1.0, unit = "Job", rate = otherAmt, total = otherAmt))
+        if (parsed.otherCharge > 0) {
+            items.add(SaleLineItem(name = "Other Charges", qty = 1.0, unit = "Job", rate = parsed.otherCharge, total = parsed.otherCharge))
         }
         val matchingCustomer = customers.value.firstOrNull {
             it.name.equals(measurement.customerName, ignoreCase = true) ||
@@ -488,7 +447,8 @@ class ShopViewModel(
 
     fun convertEstimateToSale(estimate: InteriorEstimateEntity) = viewModelScope.launch {
         val saleItems = estimate.items.map {
-            SaleLineItem(name = it.name, qty = it.areaSqft, unit = "Sq.Ft", rate = it.rate, total = it.total)
+            val unit = if (it.name.contains("[Nag]")) "Nag" else "Sq.Ft"
+            SaleLineItem(name = it.name, qty = it.areaSqft, unit = unit, rate = it.rate, total = it.total)
         }
         val matchingCustomer = customers.value.firstOrNull {
             it.name.equals(estimate.customerName, ignoreCase = true) ||

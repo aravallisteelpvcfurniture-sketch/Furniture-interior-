@@ -465,18 +465,12 @@ class ShopRepository(
         } else {
             measurement.lengthFt * measurement.heightFt * measurement.quantity
         }
-        val totalAmount = when {
-            com.example.util.WindowBillMetadata.isWindowBill(measurement) -> {
-                val parsed = com.example.util.WindowBillMetadata.parse(measurement)
-                val itemsSum = if (parsed.items.isNotEmpty()) parsed.itemsTotal else (totalAreaOrRft * measurement.rate)
-                itemsSum + measurement.extraCharges
-            }
-            com.example.util.MeasurementMetadata.isMultiItemBill(measurement) -> {
-                val parsed = com.example.util.MeasurementMetadata.parse(measurement)
-                val itemsSum = if (parsed.items.isNotEmpty()) parsed.itemsTotal else (totalAreaOrRft * measurement.rate)
-                itemsSum + measurement.extraCharges
-            }
-            else -> (totalAreaOrRft * measurement.rate) + measurement.extraCharges
+        val totalAmount = if (com.example.util.MeasurementMetadata.isMultiItemBill(measurement)) {
+            val parsed = com.example.util.MeasurementMetadata.parse(measurement)
+            val itemsSum = if (parsed.items.isNotEmpty()) parsed.itemsTotal else (totalAreaOrRft * measurement.rate)
+            itemsSum + measurement.extraCharges
+        } else {
+            (totalAreaOrRft * measurement.rate) + measurement.extraCharges
         }
         database.measurementDao().upsert(
             measurement.copy(

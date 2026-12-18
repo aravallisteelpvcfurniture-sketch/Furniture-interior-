@@ -49,8 +49,7 @@ fun MoreToolsScreen(
     val estimates by viewModel.interiorEstimates.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
 
-    val steelCount = measurements.count { it.category != "ALUMINIUM_GLASS_BALCONY" }
-    val windowCount = measurements.count { it.category == "ALUMINIUM_GLASS_BALCONY" }
+    val totalMeasurementsCount = measurements.size
 
     val modules = listOf(
         WorkshopModuleTile(
@@ -99,15 +98,7 @@ fun MoreToolsScreen(
             subtitle = "Railing, Grill, Door, Furniture Quote",
             icon = Icons.Filled.Straighten,
             accent = BrushedSteel,
-            badge = "$steelCount"
-        ),
-        WorkshopModuleTile(
-            route = "measurements_balcony",
-            title = s.aluminiumBalcony,
-            subtitle = "Sliding, Casement, Doors Quote",
-            icon = Icons.Filled.Window,
-            accent = SyncOnlineTeal,
-            badge = "$windowCount"
+            badge = "$totalMeasurementsCount"
         ),
         WorkshopModuleTile(
             route = "estimates",

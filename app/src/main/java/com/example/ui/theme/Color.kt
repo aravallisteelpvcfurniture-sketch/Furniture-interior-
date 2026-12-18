@@ -25,6 +25,13 @@ val OutlineSubtle = Color(0xFFD5CFC3)
 val TextPrimaryInk = Color(0xFF131D27)
 val TextSecondaryInk = Color(0xFF526170)
 
+// Minimalist Apple-Style PVC POP Tokens
+val AppleDarkInk = Color(0xFF111827)
+val AppleSurfaceMuted = Color(0xFFF9FAFB)
+val AppleSurfacePill = Color(0xFFF3F4F6)
+val AppleBorderLight = Color(0xFFE5E7EB)
+val AppleTextMuted = Color(0xFF6B7280)
+
 // Semantic Accounting Colors
 val CreditGreen = Color(0xFF15803D)
 val CreditGreenBg = Color(0xFFDCFCE7)
