@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -19,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.MeasurementEntity
 import com.example.data.repository.UserRole
 import com.example.localization.LocalAppStrings
+import com.example.ui.components.AluminiumDomalCuttingDialog
 import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SteelMeasurementDialog
@@ -42,12 +44,13 @@ fun MeasurementsScreen(
 
     var editingMeasurement by remember { mutableStateOf<MeasurementEntity?>(null) }
     var showDialog by remember { mutableStateOf(false) }
+    var showAluminiumDialog by remember { mutableStateOf(initialTab == 1) }
     var deleteTarget by remember { mutableStateOf<MeasurementEntity?>(null) }
 
     Box(modifier = Modifier.fillMaxSize().testTag("measurements_screen")) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 152.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (measurements.isEmpty()) {
@@ -121,12 +124,29 @@ fun MeasurementsScreen(
             }
         }
 
-        ExtendedFloatingActionButton(
-            onClick = { editingMeasurement = null; showDialog = true },
-            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-            text = { Text(s.addMeasurement) },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("add_measurement_fab")
-        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ExtendedFloatingActionButton(
+                onClick = { showAluminiumDialog = true },
+                containerColor = MeasurementHeaderNavy,
+                contentColor = Color.White,
+                icon = { Icon(Icons.Filled.Window, contentDescription = null) },
+                text = { Text("Aluminium & Domal") },
+                modifier = Modifier.testTag("open_aluminium_domal_fab")
+            )
+
+            ExtendedFloatingActionButton(
+                onClick = { editingMeasurement = null; showDialog = true },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text(s.addMeasurement) },
+                modifier = Modifier.testTag("add_measurement_fab")
+            )
+        }
     }
 
     if (showDialog) {
@@ -148,6 +168,13 @@ fun MeasurementsScreen(
                 PdfGenerator.shareMeasurementWhatsAppPdf(context, saved, shop)
             },
             onDismiss = { showDialog = false }
+        )
+    }
+
+    if (showAluminiumDialog) {
+        AluminiumDomalCuttingDialog(
+            shop = shop,
+            onDismiss = { showAluminiumDialog = false }
         )
     }
 

@@ -42,6 +42,7 @@ val ExpenseAmber = Color(0xFFB45309)
 val ExpenseAmberBg = Color(0xFFFEF3C7)
 val LeaveBlue = Color(0xFF1D4ED8)
 val LeaveBlueBg = Color(0xFFDBEAFE)
+val ParchiRed = Color(0xFFDC2626)
 val SyncOnlineTeal = Color(0xFF0F766E)
 val SyncOnlineBg = Color(0xFFCCFBF1)
 

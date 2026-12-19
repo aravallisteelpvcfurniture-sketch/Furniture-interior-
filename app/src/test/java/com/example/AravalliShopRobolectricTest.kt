@@ -482,6 +482,78 @@ class AravalliShopRobolectricTest {
     }
 
     @Test
+    fun `aluminium and domal cutting list picks optimal 12ft or 16ft pipes calculates costs and avoids bars word`() {
+        // 48" x 48" cuts fit 3x48=144" cleanly into 12 Ft (zero waste!) vs 16 Ft (1x48 leftover)
+        val optimal12 = com.example.util.AluminiumDomalCalculator.optimizePipeLength(
+            series = com.example.util.AluminiumSeries.REGULAR,
+            partName = "Outer Frame",
+            cutsInches = listOf(48.0, 48.0, 48.0)
+        )
+        assertNotNull(optimal12)
+        assertEquals(12, optimal12!!.pipeLengthFt)
+        assertEquals(1, optimal12.pieceCount)
+        assertEquals(0.0, optimal12.wasteFt, 0.01)
+
+        // 96" x 96" cuts fit 2x96=192" cleanly into 16 Ft (zero waste vs 12 Ft needing 2 pipes!)
+        val optimal16 = com.example.util.AluminiumDomalCalculator.optimizePipeLength(
+            series = com.example.util.AluminiumSeries.DOMAL,
+            partName = "Outer Frame",
+            cutsInches = listOf(96.0, 96.0)
+        )
+        assertNotNull(optimal16)
+        assertEquals(16, optimal16!!.pipeLengthFt)
+        assertEquals(1, optimal16.pieceCount)
+        assertEquals(0.0, optimal16.wasteFt, 0.01)
+
+        val entries = listOf(
+            com.example.util.AluminiumWindowEntry(
+                id = "w1",
+                series = com.example.util.AluminiumSeries.REGULAR,
+                type = com.example.util.AluminiumWindowType.TWO_TRACK_SLIDING,
+                qty = 2,
+                widthIn = 48.0,
+                heightIn = 48.0
+            ),
+            com.example.util.AluminiumWindowEntry(
+                id = "w2",
+                series = com.example.util.AluminiumSeries.DOMAL,
+                type = com.example.util.AluminiumWindowType.THREE_TRACK_SLIDING,
+                qty = 1,
+                widthIn = 72.0,
+                heightIn = 60.0
+            )
+        )
+
+        val summary = com.example.util.AluminiumDomalCalculator.calculate(entries)
+        assertEquals(2, summary.seriesSummaries.size)
+        assertEquals(7, summary.totalGlassPcs) // 2*2 + 3*1
+        assertEquals(14, summary.totalRollers) // 2*4 + 1*6
+        assertEquals(6, summary.totalLocks)    // 2*2 + 1*2
+        assertTrue(summary.totalRubberFt > 0.0)
+        assertTrue(summary.totalWoolFt > 0.0)
+        assertTrue(summary.grandPipeWeightKg > 0.0)
+
+        val costs = com.example.util.AluminiumDomalCalculator.calculateCosts(
+            summary = summary,
+            rates = com.example.util.AluminiumRatesInput(
+                pipeRatePerKg = 320.0,
+                glassRatePerSqFt = 85.0,
+                rollerRatePerPc = 45.0,
+                lockRatePerPc = 120.0,
+                rubberRatePerFt = 8.0,
+                woolRatePerFt = 6.0
+            )
+        )
+        assertTrue(costs.pipeCost > 0.0)
+        assertTrue(costs.totalEstimate > costs.pipeCost)
+
+        val waText = com.example.util.AluminiumDomalCalculator.formatWhatsAppOrderText(summary, costs, showCosts = true)
+        assertFalse("Must never contain word Bars", waText.contains("Bars", ignoreCase = true))
+        assertTrue(waText.contains("Aravalli Steel PVC Furniture", ignoreCase = true))
+        assertTrue(waText.contains("pcs"))
+    }
+
+    @Test
     fun `MainActivity launches cleanly without crashing`() {
         val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
         assertNotNull(controller.get())

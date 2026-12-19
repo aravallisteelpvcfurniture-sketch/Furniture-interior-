@@ -960,6 +960,235 @@ object PdfGenerator {
         printPdfFile(context, file, title, title)
     }
 
+    fun writeAluminiumCuttingPdf(
+        outputStream: OutputStream,
+        summary: AluminiumCuttingSummary,
+        costs: AluminiumCostBreakdown?,
+        showCostSection: Boolean,
+        shop: ShopSettingsEntity?
+    ) {
+        val doc = PdfDocument()
+        var pageNum = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+        var canvas = page.canvas
+
+        val navyPaint = Paint().apply { color = Color.rgb(10, 38, 71); isAntiAlias = true }
+        val sectionBg = Paint().apply { color = Color.rgb(243, 244, 246); isAntiAlias = true }
+        val creamBg = Paint().apply { color = Color.rgb(250, 247, 242); isAntiAlias = true }
+        val borderPaint = Paint().apply { color = Color.rgb(220, 224, 230); strokeWidth = 1f }
+
+        val whiteTitle = Paint().apply { color = Color.WHITE; textSize = 15.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); isAntiAlias = true }
+        val whiteSub = Paint().apply { color = Color.rgb(218, 228, 240); textSize = 9.2f; isAntiAlias = true }
+        val boldDark = Paint().apply { color = Color.rgb(17, 24, 39); textSize = 9.8f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); isAntiAlias = true }
+        val bodyDark = Paint().apply { color = Color.rgb(55, 65, 81); textSize = 9f; isAntiAlias = true }
+        val redBold = Paint(boldDark).apply { color = Color.rgb(220, 38, 38) }
+        val amberBold = Paint(boldDark).apply { color = Color.rgb(180, 83, 9) }
+        val rightBold = Paint(boldDark).apply { textAlign = Paint.Align.RIGHT }
+        val rightRedBold = Paint(redBold).apply { textAlign = Paint.Align.RIGHT }
+
+        fun nextPage() {
+            doc.finishPage(page)
+            pageNum += 1
+            page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+            canvas = page.canvas
+        }
+
+        val shopTitle = shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase() ?: "ARAVALLI STEEL PVC FURNITURE"
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 88f, navyPaint)
+        canvas.drawText(shopTitle, 30f, 32f, whiteTitle)
+        canvas.drawText("Shyam Arcade, 14, Meghraj Rd, Modasa, Gujarat 383315", 30f, 50f, whiteSub)
+        canvas.drawText("Aluminium & Domal Cutting List (Mal Ki Parchi)  •  ${formatDate(System.currentTimeMillis())}", 30f, 70f, whiteSub)
+
+        var y = 108f
+
+        // Section 1: Windows List
+        canvas.drawRect(30f, y - 12f, PAGE_WIDTH - 30f, y + 6f, sectionBg)
+        canvas.drawText("#", 36f, y, boldDark)
+        canvas.drawText("Series", 62f, y, boldDark)
+        canvas.drawText("Window Type", 145f, y, boldDark)
+        canvas.drawText("Size (W × H Inch)", 340f, y, boldDark)
+        canvas.drawText("Qty", PAGE_WIDTH - 36f, y, rightBold)
+        y += 18f
+
+        summary.windows.forEachIndexed { idx, win ->
+            if (y > PAGE_HEIGHT - 80f) {
+                nextPage()
+                y = 42f
+            }
+            val seriesPaint = if (win.series == AluminiumSeries.DOMAL) amberBold else boldDark
+            canvas.drawText("${idx + 1}", 36f, y, bodyDark)
+            canvas.drawText(win.series.displayName, 62f, y, seriesPaint)
+            canvas.drawText(win.type.displayName.take(26), 145f, y, bodyDark)
+            canvas.drawText("${AluminiumDomalCalculator.formatDim(win.widthIn)}\" × ${AluminiumDomalCalculator.formatDim(win.heightIn)}\"", 340f, y, bodyDark)
+            canvas.drawText("${win.qty}", PAGE_WIDTH - 36f, y, rightRedBold)
+            y += 7f
+            canvas.drawLine(30f, y, PAGE_WIDTH - 30f, y, borderPaint)
+            y += 14f
+        }
+
+        y += 8f
+
+        // Section 2: Total Mal Ki Parchi (Pipe + Wastage)
+        if (y > PAGE_HEIGHT - 160f) {
+            nextPage()
+            y = 42f
+        }
+        canvas.drawRect(30f, y - 12f, PAGE_WIDTH - 30f, y + 6f, creamBg)
+        canvas.drawText("TOTAL MAL KI PARCHI (Auto 12 Ft / 16 Ft Pipe)", 36f, y, boldDark)
+        canvas.drawText("Total Wt: ${String.format(java.util.Locale.US, "%.2f", summary.grandPipeWeightKg)} Kg", PAGE_WIDTH - 36f, y, rightBold)
+        y += 20f
+
+        summary.seriesSummaries.forEach { sSummary ->
+            if (y > PAGE_HEIGHT - 90f) {
+                nextPage()
+                y = 42f
+            }
+            val sPaint = if (sSummary.series == AluminiumSeries.DOMAL) amberBold else boldDark
+            canvas.drawText(
+                "${sSummary.series.displayName} Series (~${sSummary.series.kgPerFt} kg/ft)  •  Wt: ${String.format(java.util.Locale.US, "%.2f", sSummary.totalWeightKg)} Kg  •  Waste: ${String.format(java.util.Locale.US, "%.1f", sSummary.totalWasteFt)} Ft",
+                36f,
+                y,
+                sPaint
+            )
+            y += 16f
+
+            listOfNotNull(sSummary.outerFramePlan, sSummary.shutterPipePlan).forEach { plan ->
+                canvas.drawText("• ${plan.partName}", 48f, y, bodyDark)
+                canvas.drawText(plan.redSummary, 220f, y, redBold)
+                canvas.drawText(
+                    "Wt ${String.format(java.util.Locale.US, "%.2f", plan.totalWeightKg)} Kg • Waste ${String.format(java.util.Locale.US, "%.1f", plan.wasteFt)} Ft",
+                    PAGE_WIDTH - 36f,
+                    y,
+                    Paint(bodyDark).apply { textAlign = Paint.Align.RIGHT }
+                )
+                y += 15f
+            }
+            y += 4f
+        }
+
+        canvas.drawLine(30f, y, PAGE_WIDTH - 30f, y, borderPaint)
+        y += 16f
+        canvas.drawText(
+            "Total Wastage: ${String.format(java.util.Locale.US, "%.1f", summary.grandWasteFt)} Ft (${String.format(java.util.Locale.US, "%.2f", summary.grandWasteWeightKg)} Kg)",
+            36f,
+            y,
+            redBold
+        )
+        y += 22f
+
+        // Section 3: Glass Cutting Sizes & Accessories
+        if (y > PAGE_HEIGHT - 140f) {
+            nextPage()
+            y = 42f
+        }
+        canvas.drawRect(30f, y - 12f, PAGE_WIDTH - 30f, y + 6f, sectionBg)
+        canvas.drawText("GLASS CUTTING & ACCESSORIES", 36f, y, boldDark)
+        canvas.drawText("${String.format(java.util.Locale.US, "%.2f", summary.totalGlassSqFt)} SqFt (${summary.totalGlassPcs} pcs)", PAGE_WIDTH - 36f, y, rightRedBold)
+        y += 18f
+
+        summary.glassCuts.forEach { g ->
+            if (y > PAGE_HEIGHT - 70f) {
+                nextPage()
+                y = 42f
+            }
+            canvas.drawText("• ${g.windowLabel}", 36f, y, bodyDark)
+            canvas.drawText(
+                "${AluminiumDomalCalculator.formatDim(g.widthIn)}\" × ${AluminiumDomalCalculator.formatDim(g.heightIn)}\" (${g.pieceCount} pcs)",
+                285f,
+                y,
+                redBold
+            )
+            canvas.drawText(
+                "${String.format(java.util.Locale.US, "%.2f", g.totalSqFt)} SqFt",
+                PAGE_WIDTH - 36f,
+                y,
+                Paint(bodyDark).apply { textAlign = Paint.Align.RIGHT }
+            )
+            y += 15f
+        }
+
+        y += 6f
+        canvas.drawText(
+            "Rubber / Gasket: ${summary.totalRubberFt.toInt()} Ft   •   Wool Pile: ${summary.totalWoolFt.toInt()} Ft   •   Rollers: ${summary.totalRollers} pcs   •   Locks: ${summary.totalLocks} pcs",
+            36f,
+            y,
+            boldDark
+        )
+        y += 22f
+
+        // Section 4: Cost Estimate (if open / entered)
+        if (showCostSection && costs != null && (costs.totalEstimate > 0.0 || costs.wasteCost > 0.0)) {
+            if (y > PAGE_HEIGHT - 120f) {
+                nextPage()
+                y = 42f
+            }
+            canvas.drawRect(30f, y - 12f, PAGE_WIDTH - 30f, y + 6f, creamBg)
+            canvas.drawText("COST ESTIMATE SUMMARY", 36f, y, boldDark)
+            canvas.drawText(formatRupees(costs.totalEstimate), PAGE_WIDTH - 36f, y, rightBold)
+            y += 18f
+
+            val costLines = listOf(
+                "Pipe Cost" to costs.pipeCost,
+                "Waste Value (in pipe)" to costs.wasteCost,
+                "Glass Cost" to costs.glassCost,
+                "Rollers Cost" to costs.rollersCost,
+                "Locks Cost" to costs.locksCost,
+                "Rubber Cost" to costs.rubberCost,
+                "Wool Cost" to costs.woolCost
+            ).filter { it.second > 0.0 }
+
+            costLines.forEach { (label, amt) ->
+                canvas.drawText(label, 36f, y, bodyDark)
+                canvas.drawText(formatRupees(amt), PAGE_WIDTH - 36f, y, Paint(bodyDark).apply { textAlign = Paint.Align.RIGHT })
+                y += 15f
+            }
+
+            y += 6f
+            canvas.drawRect(30f, y, PAGE_WIDTH - 30f, y + 32f, navyPaint)
+            canvas.drawText("TOTAL ESTIMATE", 42f, y + 20f, Paint(whiteTitle).apply { textSize = 11.5f })
+            canvas.drawText(formatRupees(costs.totalEstimate), PAGE_WIDTH - 42f, y + 20f, Paint(whiteTitle).apply { textSize = 12.5f; textAlign = Paint.Align.RIGHT })
+        }
+
+        doc.finishPage(page)
+        doc.writeTo(outputStream)
+        doc.close()
+    }
+
+    fun printOrShareAluminiumCuttingPdf(
+        context: Context,
+        summary: AluminiumCuttingSummary,
+        costs: AluminiumCostBreakdown?,
+        showCostSection: Boolean,
+        shop: ShopSettingsEntity?
+    ) {
+        val dir = File(context.cacheDir, "measurements").apply { mkdirs() }
+        val file = File(dir, "Aravalli_Aluminium_Domal_Cutting_List.pdf")
+        FileOutputStream(file).use {
+            writeAluminiumCuttingPdf(it, summary, costs, showCostSection, shop)
+        }
+        val title = "ARAVALLI STEEL PVC FURNITURE - Aluminium & Domal List"
+        printPdfFile(context, file, title, title)
+    }
+
+    fun shareAluminiumCuttingWhatsApp(
+        context: Context,
+        summary: AluminiumCuttingSummary,
+        costs: AluminiumCostBreakdown?,
+        showCostSection: Boolean
+    ) {
+        val message = AluminiumDomalCalculator.formatWhatsAppOrderText(summary, costs, showCostSection)
+        val waUri = AluminiumDomalCalculator.buildWhatsAppShareUri(message)
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, waUri))
+        } catch (_: Exception) {
+            val fallback = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, message)
+            }
+            context.startActivity(Intent.createChooser(fallback, "Share Aluminium & Domal List"))
+        }
+    }
+
     fun writeReportPdf(
         outputStream: OutputStream,
         reportTitle: String,
