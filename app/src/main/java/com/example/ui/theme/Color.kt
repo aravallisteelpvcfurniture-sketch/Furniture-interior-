@@ -31,6 +31,7 @@ val AppleSurfaceMuted = Color(0xFFF9FAFB)
 val AppleSurfacePill = Color(0xFFF3F4F6)
 val AppleBorderLight = Color(0xFFE5E7EB)
 val AppleTextMuted = Color(0xFF6B7280)
+val ReportCanvasCream = Color(0xFFFAF7F2)
 
 // Semantic Accounting Colors
 val CreditGreen = Color(0xFF15803D)
@@ -39,6 +40,8 @@ val UdharRed = Color(0xFFC62828)
 val UdharRedBg = Color(0xFFFEE2E2)
 val ExpenseAmber = Color(0xFFB45309)
 val ExpenseAmberBg = Color(0xFFFEF3C7)
+val LeaveBlue = Color(0xFF1D4ED8)
+val LeaveBlueBg = Color(0xFFDBEAFE)
 val SyncOnlineTeal = Color(0xFF0F766E)
 val SyncOnlineBg = Color(0xFFCCFBF1)
 

@@ -358,6 +358,130 @@ class AravalliShopRobolectricTest {
     }
 
     @Test
+    fun `daily and monthly report filters group sales and shift full month ranges cleanly`() {
+        val cal = java.util.Calendar.getInstance()
+        cal.set(2026, java.util.Calendar.DECEMBER, 18, 14, 30, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        val dec18 = cal.timeInMillis
+
+        cal.set(2026, java.util.Calendar.DECEMBER, 5, 10, 0, 0)
+        val dec05 = cal.timeInMillis
+
+        cal.set(2026, java.util.Calendar.NOVEMBER, 28, 16, 0, 0)
+        val nov28 = cal.timeInMillis
+
+        val s1 = SaleEntity(
+            id = "sale_dec18_a",
+            userId = testUid,
+            invoiceNumber = "AX-2001",
+            customerName = "Rameshbhai",
+            items = listOf(SaleLineItem("Steel Railing", 10.0, "Rft", 900.0, 9000.0)),
+            totalAmount = 9000.0,
+            saleDateMillis = dec18
+        )
+        val s2 = SaleEntity(
+            id = "sale_dec05",
+            userId = testUid,
+            invoiceNumber = "AX-2000",
+            customerName = "Maheshbhai",
+            items = listOf(SaleLineItem("PVC Door", 2.0, "Pcs", 4500.0, 9000.0)),
+            totalAmount = 9000.0,
+            saleDateMillis = dec05
+        )
+        val s3 = SaleEntity(
+            id = "sale_nov28",
+            userId = testUid,
+            invoiceNumber = "AX-1999",
+            customerName = "Sureshbhai",
+            items = listOf(SaleLineItem("Grill", 20.0, "SqFt", 350.0, 7000.0)),
+            totalAmount = 7000.0,
+            saleDateMillis = nov28
+        )
+        val allSales = listOf(s1, s2, s3)
+
+        val pDec18 = PaymentEntity(id = "pay_1", userId = testUid, type = "RECEIVED", amount = 5000.0, dateMillis = dec18)
+        val pNov28 = PaymentEntity(id = "pay_2", userId = testUid, type = "RECEIVED", amount = 3000.0, dateMillis = nov28)
+        val eDec18 = ExpenseEntity(id = "exp_1", userId = testUid, title = "Welding Rod", amount = 1200.0, dateMillis = dec18)
+        val eDec05 = ExpenseEntity(id = "exp_2", userId = testUid, title = "Freight", amount = 800.0, dateMillis = dec05)
+
+        // Daily filtering
+        val dailySales = com.example.util.ReportPeriodUtils.filterSalesForDaily(allSales, dec18)
+        assertEquals(1, dailySales.size)
+        assertEquals("AX-2001", dailySales.first().invoiceNumber)
+        assertEquals(5000.0, com.example.util.ReportPeriodUtils.filterReceivedForDaily(listOf(pDec18, pNov28), dec18).sumOf { it.amount }, 0.01)
+        assertEquals(1200.0, com.example.util.ReportPeriodUtils.filterExpensesForDaily(listOf(eDec18, eDec05), dec18).sumOf { it.amount }, 0.01)
+
+        // Monthly range (Dec 1..Dec 31 2026) and shift back to Nov 1..Nov 30 2026
+        val (decFrom, decTo) = com.example.util.ReportPeriodUtils.currentMonthRange(dec18)
+        val decSales = com.example.util.ReportPeriodUtils.filterSalesForRange(allSales, decFrom, decTo)
+        assertEquals(2, decSales.size)
+        assertEquals("AX-2000", decSales.first().invoiceNumber)
+        assertEquals("AX-2001", decSales.last().invoiceNumber)
+
+        val (novFrom, novTo) = com.example.util.ReportPeriodUtils.shiftFullMonthRange(decFrom, -1)
+        val novSales = com.example.util.ReportPeriodUtils.filterSalesForRange(allSales, novFrom, novTo)
+        assertEquals(1, novSales.size)
+        assertEquals("AX-1999", novSales.first().invoiceNumber)
+
+        // Date-wise grouping
+        val grouped = com.example.util.ReportPeriodUtils.groupSalesByDate(decSales)
+        assertEquals(2, grouped.size)
+        assertEquals(9000.0, grouped[0].dayTotalSale, 0.01)
+        assertEquals(9000.0, grouped[1].dayTotalSale, 0.01)
+
+        // DatePicker UTC <-> local round-trip preserves exact calendar day
+        val utcMillis = com.example.util.ReportPeriodUtils.localDayToUtcDatePickerMillis(dec18)
+        val roundTripped = com.example.util.ReportPeriodUtils.utcDatePickerMillisToLocalDay(utcMillis)
+        assertEquals(
+            com.example.util.formatDateKey(dec18),
+            com.example.util.formatDateKey(roundTripped)
+        )
+    }
+
+    @Test
+    fun `staff attendance summary leave tracking and 4-month range calculations are accurate`() = runTest {
+        val st1 = StaffEntity(id = "stf_p", userId = testUid, name = "Raju", dailyWage = 800.0)
+        val st2 = StaffEntity(id = "stf_h", userId = testUid, name = "Sanjay", dailyWage = 700.0)
+        val st3 = StaffEntity(id = "stf_a", userId = testUid, name = "Deepak", dailyWage = 600.0)
+        val st4 = StaffEntity(id = "stf_l", userId = testUid, name = "Mahesh", dailyWage = 650.0)
+        listOf(st1, st2, st3, st4).forEach { repository.saveStaff(it) }
+
+        repository.markAttendance(testUid, st1, "2026-12-18", "PRESENT", overtimeHours = 1.5, advancePaid = 0.0)
+        repository.markAttendance(testUid, st2, "2026-12-18", "HALF_DAY", overtimeHours = 0.0, advancePaid = 200.0)
+        repository.markAttendance(testUid, st3, "2026-12-18", "ABSENT", overtimeHours = 0.0, advancePaid = 0.0)
+        repository.markAttendance(testUid, st4, "2026-12-18", "LEAVE", overtimeHours = 0.0, advancePaid = 0.0)
+
+        // Multi-month history for Raju across 4 months
+        repository.markAttendance(testUid, st1, "2026-11-10", "HALF_DAY", overtimeHours = 0.0, advancePaid = 100.0)
+        repository.markAttendance(testUid, st1, "2026-09-20", "LEAVE", overtimeHours = 0.0, advancePaid = 0.0)
+        repository.markAttendance(testUid, st1, "2026-06-01", "PRESENT", overtimeHours = 0.0, advancePaid = 0.0) // outside 4 months
+
+        val staffAll = repository.observeStaff(testUid).first()
+        val attAll = repository.observeAttendance(testUid).first()
+
+        val daySummary = com.example.util.StaffAttendanceUtils.summarizeDay(staffAll, attAll, "2026-12-18")
+        assertEquals(1, daySummary.presentCount)
+        assertEquals(1, daySummary.halfDayCount)
+        assertEquals(1, daySummary.absentCount)
+        assertEquals(1, daySummary.leaveCount)
+
+        val cal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 18, 12, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val (from4m, to4m) = com.example.util.StaffAttendanceUtils.quickMonthRangeEndingAt(cal.timeInMillis, 4)
+        val report = com.example.util.StaffAttendanceUtils.buildStaffRangeReport(st1, attAll, from4m, to4m)
+
+        assertEquals(3, report.records.size)
+        assertEquals(1, report.presentCount)
+        assertEquals(1, report.halfDayCount)
+        assertEquals(0, report.absentCount)
+        assertEquals(1, report.leaveCount)
+        assertEquals(1.5, report.effectiveWorkingDays, 0.01) // P + 0.5 * H
+        assertEquals(100.0, report.totalAdvancePaid, 0.01)
+    }
+
+    @Test
     fun `MainActivity launches cleanly without crashing`() {
         val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
         assertNotNull(controller.get())

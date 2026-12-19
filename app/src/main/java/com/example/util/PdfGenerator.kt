@@ -17,10 +17,12 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import androidx.core.content.FileProvider
+import com.example.data.local.AttendanceEntity
 import com.example.data.local.InteriorEstimateEntity
 import com.example.data.local.MeasurementEntity
 import com.example.data.local.SaleEntity
 import com.example.data.local.ShopSettingsEntity
+import com.example.data.local.StaffEntity
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -455,6 +457,509 @@ object PdfGenerator {
         doc.close()
     }
 
+    fun writeDetailedReportPdf(
+        outputStream: OutputStream,
+        isDaily: Boolean,
+        periodLabel: String,
+        groupedSales: List<DateGroupedSales>,
+        expenses: List<com.example.data.local.ExpenseEntity>,
+        totalSales: Double,
+        totalReceived: Double,
+        totalExpenses: Double,
+        netCashflow: Double,
+        billsCount: Int,
+        shop: ShopSettingsEntity?
+    ) {
+        val doc = PdfDocument()
+        var pageNum = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+        var canvas = page.canvas
+
+        val darkInk = Paint().apply { color = Color.rgb(17, 24, 39); isAntiAlias = true }
+        val cardCreamBg = Paint().apply { color = Color.rgb(250, 247, 242); isAntiAlias = true }
+        val dayHeaderBg = Paint().apply { color = Color.rgb(243, 244, 246); isAntiAlias = true }
+        val tableHeaderBg = Paint().apply { color = Color.rgb(235, 238, 242); isAntiAlias = true }
+        val borderPaint = Paint().apply { color = Color.rgb(220, 224, 230); strokeWidth = 1f }
+
+        val whiteTitle = Paint().apply { color = Color.WHITE; textSize = 16.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); isAntiAlias = true }
+        val whiteSub = Paint().apply { color = Color.rgb(215, 220, 228); textSize = 9.5f; isAntiAlias = true }
+        val boldDark = Paint().apply { color = Color.rgb(17, 24, 39); textSize = 9.8f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); isAntiAlias = true }
+        val bodyDark = Paint().apply { color = Color.rgb(55, 65, 81); textSize = 9f; isAntiAlias = true }
+        val mutedText = Paint().apply { color = Color.rgb(107, 114, 128); textSize = 8.2f; isAntiAlias = true }
+        val rightBold = Paint(boldDark).apply { textAlign = Paint.Align.RIGHT }
+        val rightBody = Paint(bodyDark).apply { textAlign = Paint.Align.RIGHT }
+        val inGreen = Paint(bodyDark).apply { color = Color.rgb(21, 128, 61); typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+        val outAmber = Paint(bodyDark).apply { color = Color.rgb(180, 83, 9); typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+
+        fun nextPage() {
+            doc.finishPage(page)
+            pageNum += 1
+            page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+            canvas = page.canvas
+        }
+
+        // Shop Header
+        val reportTypeLabel = if (isDaily) "Daily Detailed Report" else "Monthly Detailed Report"
+        val shopAddressLine = "${shop?.shopName?.ifBlank { "Aravalli Steel & PVC Furniture" } ?: "Aravalli Steel & PVC Furniture"}, Shyam Arcade, 14, Meghraj Rd, Modasa, 383315"
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 90f, darkInk)
+        canvas.drawText("ARAVALLI XSALE — $reportTypeLabel", 30f, 34f, whiteTitle)
+        canvas.drawText(shopAddressLine.take(92), 30f, 54f, whiteSub)
+        canvas.drawText("Period: $periodLabel", 30f, 73f, whiteSub)
+
+        // 4-Column Summary Strip
+        var y = 104f
+        val stripLeft = 30f
+        val stripWidth = PAGE_WIDTH - 60f
+        val colWidth = stripWidth / 4f
+        canvas.drawRect(stripLeft, y, stripLeft + stripWidth, y + 56f, cardCreamBg)
+        canvas.drawLine(stripLeft, y, stripLeft + stripWidth, y, borderPaint)
+        canvas.drawLine(stripLeft, y + 56f, stripLeft + stripWidth, y + 56f, borderPaint)
+        for (i in 1..3) {
+            val x = stripLeft + colWidth * i
+            canvas.drawLine(x, y + 6f, x, y + 50f, borderPaint)
+        }
+
+        val summaryColumns = listOf(
+            Triple("Total Sale", formatRupees(totalSales), "$billsCount Bills"),
+            Triple("Cash Inflow", formatRupees(totalReceived), "Received"),
+            Triple("Cash Outflow", formatRupees(totalExpenses), "${expenses.size} Entries"),
+            Triple("Net Cashflow", formatRupees(netCashflow), if (netCashflow >= 0) "Surplus" else "Deficit")
+        )
+        summaryColumns.forEachIndexed { idx, (label, amountStr, subStr) ->
+            val cx = stripLeft + colWidth * idx + 10f
+            canvas.drawText(label, cx, y + 16f, mutedText)
+            canvas.drawText(amountStr, cx, y + 34f, boldDark)
+            canvas.drawText(subStr, cx, y + 48f, mutedText)
+        }
+
+        y += 76f
+
+        fun drawBillsTableHeader(topY: Float): Float {
+            canvas.drawRect(30f, topY - 12f, PAGE_WIDTH - 30f, topY + 6f, tableHeaderBg)
+            canvas.drawText("Bill ID", 36f, topY, boldDark)
+            canvas.drawText("Customer / Mobile", 96f, topY, boldDark)
+            canvas.drawText("Details", 214f, topY, boldDark)
+            canvas.drawText("Mode", 374f, topY, boldDark)
+            canvas.drawText("In/Out", 434f, topY, boldDark)
+            canvas.drawText("Amount", PAGE_WIDTH - 36f, topY, rightBold)
+            return topY + 18f
+        }
+
+        if (groupedSales.isEmpty()) {
+            canvas.drawText("No customer sale bills recorded in this period.", 30f, y, bodyDark)
+            y += 26f
+        } else {
+            groupedSales.forEach { group ->
+                if (y > PAGE_HEIGHT - 120f) {
+                    nextPage()
+                    y = 42f
+                }
+                // Day Header (Date, Day Sale total, Bills count)
+                canvas.drawRect(30f, y - 13f, PAGE_WIDTH - 30f, y + 7f, dayHeaderBg)
+                canvas.drawText(group.dateLabel, 36f, y, boldDark)
+                canvas.drawText("${group.bills.size} Bills", 300f, y, bodyDark)
+                canvas.drawText("Day Sale: ${formatRupees(group.dayTotalSale)}", PAGE_WIDTH - 36f, y, rightBold)
+                y += 18f
+                y = drawBillsTableHeader(y)
+
+                group.bills.forEach { sale ->
+                    if (y > PAGE_HEIGHT - 75f) {
+                        nextPage()
+                        y = 42f
+                        canvas.drawRect(30f, y - 13f, PAGE_WIDTH - 30f, y + 7f, dayHeaderBg)
+                        canvas.drawText("${group.dateLabel} (cont.)", 36f, y, boldDark)
+                        canvas.drawText("Day Sale: ${formatRupees(group.dayTotalSale)}", PAGE_WIDTH - 36f, y, rightBold)
+                        y += 18f
+                        y = drawBillsTableHeader(y)
+                    }
+
+                    val custMob = buildString {
+                        append(sale.customerName.ifBlank { "Walk-in" })
+                        if (sale.customerPhone.isNotBlank()) append(" / ${sale.customerPhone}")
+                    }.take(24)
+                    val details = sale.items.joinToString(", ") { it.name }
+                        .ifBlank { "Sale Bill" }
+                        .take(30)
+                    val inOutText = when {
+                        sale.paidAmount > 0.0 -> "In ${formatRupees(sale.paidAmount)}"
+                        sale.dueAmount > 0.0 -> "Due"
+                        else -> "In"
+                    }.take(14)
+
+                    canvas.drawText(sale.invoiceNumber.take(11), 36f, y, bodyDark)
+                    canvas.drawText(custMob, 96f, y, bodyDark)
+                    canvas.drawText(details, 214f, y, bodyDark)
+                    canvas.drawText(sale.paymentMode.take(8), 374f, y, bodyDark)
+                    canvas.drawText(inOutText, 434f, y, if (sale.paidAmount > 0.0) inGreen else mutedText)
+                    canvas.drawText(formatRupees(sale.totalAmount), PAGE_WIDTH - 36f, y, rightBold)
+
+                    y += 7f
+                    canvas.drawLine(30f, y, PAGE_WIDTH - 30f, y, borderPaint)
+                    y += 14f
+                }
+                y += 10f
+            }
+        }
+
+        // Optional Outflow / Expenses block when expenses exist in period
+        if (expenses.isNotEmpty()) {
+            if (y > PAGE_HEIGHT - 110f) {
+                nextPage()
+                y = 42f
+            }
+            canvas.drawRect(30f, y - 13f, PAGE_WIDTH - 30f, y + 7f, dayHeaderBg)
+            canvas.drawText("Expenses & Purchases (${expenses.size})", 36f, y, boldDark)
+            canvas.drawText("Outflow: ${formatRupees(totalExpenses)}", PAGE_WIDTH - 36f, y, rightBold)
+            y += 18f
+
+            expenses.forEach { exp ->
+                if (y > PAGE_HEIGHT - 70f) {
+                    nextPage()
+                    y = 42f
+                }
+                canvas.drawText(formatDate(exp.dateMillis), 36f, y, bodyDark)
+                canvas.drawText(exp.title.take(30), 115f, y, bodyDark)
+                canvas.drawText(exp.category.take(18), 300f, y, bodyDark)
+                canvas.drawText("OUT", 434f, y, outAmber)
+                canvas.drawText(formatRupees(exp.amount), PAGE_WIDTH - 36f, y, rightBody)
+                y += 7f
+                canvas.drawLine(30f, y, PAGE_WIDTH - 30f, y, borderPaint)
+                y += 14f
+            }
+            y += 10f
+        }
+
+        // Grand Total Sale Banner
+        if (y > PAGE_HEIGHT - 75f) {
+            nextPage()
+            y = 42f
+        }
+        canvas.drawRect(30f, y, PAGE_WIDTH - 30f, y + 36f, darkInk)
+        canvas.drawText("GRAND TOTAL SALE ($billsCount Bills)", 42f, y + 23f, Paint(whiteTitle).apply { textSize = 12f })
+        canvas.drawText(formatRupees(totalSales), PAGE_WIDTH - 42f, y + 23f, Paint(whiteTitle).apply { textSize = 13f; textAlign = Paint.Align.RIGHT })
+
+        doc.finishPage(page)
+        doc.writeTo(outputStream)
+        doc.close()
+    }
+
+    fun printOrShareDetailedReportPdf(
+        context: Context,
+        isDaily: Boolean,
+        periodLabel: String,
+        groupedSales: List<DateGroupedSales>,
+        expenses: List<com.example.data.local.ExpenseEntity>,
+        totalSales: Double,
+        totalReceived: Double,
+        totalExpenses: Double,
+        netCashflow: Double,
+        billsCount: Int,
+        shop: ShopSettingsEntity?
+    ) {
+        val dir = File(context.cacheDir, "reports").apply { mkdirs() }
+        val safePeriod = periodLabel.replace(Regex("[^A-Za-z0-9_-]"), "_").take(40)
+        val file = File(dir, "Aravalli_Detailed_Report_${safePeriod}.pdf")
+        FileOutputStream(file).use {
+            writeDetailedReportPdf(
+                outputStream = it,
+                isDaily = isDaily,
+                periodLabel = periodLabel,
+                groupedSales = groupedSales,
+                expenses = expenses,
+                totalSales = totalSales,
+                totalReceived = totalReceived,
+                totalExpenses = totalExpenses,
+                netCashflow = netCashflow,
+                billsCount = billsCount,
+                shop = shop
+            )
+        }
+        val title = if (isDaily) "ARAVALLI XSALE - Daily Report ($periodLabel)" else "ARAVALLI XSALE - Monthly Report ($periodLabel)"
+        printPdfFile(context, file, title, title)
+    }
+
+    fun writeDayAttendancePdf(
+        outputStream: OutputStream,
+        dateKey: String,
+        dateLabel: String,
+        activeStaff: List<StaffEntity>,
+        attendance: List<AttendanceEntity>,
+        summary: DailyAttendanceSummary,
+        shop: ShopSettingsEntity?
+    ) {
+        val doc = PdfDocument()
+        var pageNum = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+        var canvas = page.canvas
+
+        val darkInk = Paint().apply { color = Color.rgb(17, 24, 39); isAntiAlias = true }
+        val creamBg = Paint().apply { color = Color.rgb(250, 247, 242); isAntiAlias = true }
+        val headerBg = Paint().apply { color = Color.rgb(243, 244, 246); isAntiAlias = true }
+        val borderPaint = Paint().apply { color = Color.rgb(220, 224, 230); strokeWidth = 1f }
+
+        val whiteTitle = Paint().apply { color = Color.WHITE; textSize = 16f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); isAntiAlias = true }
+        val whiteSub = Paint().apply { color = Color.rgb(215, 220, 228); textSize = 9.5f; isAntiAlias = true }
+        val boldDark = Paint().apply { color = Color.rgb(17, 24, 39); textSize = 10f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); isAntiAlias = true }
+        val bodyDark = Paint().apply { color = Color.rgb(55, 65, 81); textSize = 9.2f; isAntiAlias = true }
+        val mutedText = Paint().apply { color = Color.rgb(107, 114, 128); textSize = 8.4f; isAntiAlias = true }
+        val greenBold = Paint(boldDark).apply { color = Color.rgb(21, 128, 61) }
+        val amberBold = Paint(boldDark).apply { color = Color.rgb(180, 83, 9) }
+        val redBold = Paint(boldDark).apply { color = Color.rgb(198, 40, 40) }
+        val blueBold = Paint(boldDark).apply { color = Color.rgb(29, 78, 216) }
+
+        fun nextPage() {
+            doc.finishPage(page)
+            pageNum += 1
+            page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+            canvas = page.canvas
+        }
+
+        val shopAddressLine = "${shop?.shopName?.ifBlank { "Aravalli Steel & PVC Furniture" } ?: "Aravalli Steel & PVC Furniture"}, Shyam Arcade, 14, Meghraj Rd, Modasa, 383315"
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 90f, darkInk)
+        canvas.drawText("ARAVALLI XSALE — Daily Staff Attendance", 30f, 34f, whiteTitle)
+        canvas.drawText(shopAddressLine.take(92), 30f, 54f, whiteSub)
+        canvas.drawText("Date: $dateKey ($dateLabel) • Staff: ${activeStaff.size}", 30f, 73f, whiteSub)
+
+        var y = 104f
+        val stripLeft = 30f
+        val stripWidth = PAGE_WIDTH - 60f
+        val colWidth = stripWidth / 4f
+        canvas.drawRect(stripLeft, y, stripLeft + stripWidth, y + 50f, creamBg)
+        canvas.drawLine(stripLeft, y, stripLeft + stripWidth, y, borderPaint)
+        canvas.drawLine(stripLeft, y + 50f, stripLeft + stripWidth, y + 50f, borderPaint)
+        for (i in 1..3) {
+            val x = stripLeft + colWidth * i
+            canvas.drawLine(x, y + 6f, x, y + 44f, borderPaint)
+        }
+
+        val kpis = listOf(
+            Triple("Present (P)", summary.presentCount.toString(), greenBold),
+            Triple("Half Day (H)", summary.halfDayCount.toString(), amberBold),
+            Triple("Absent (A)", summary.absentCount.toString(), redBold),
+            Triple("Leave (L)", summary.leaveCount.toString(), blueBold)
+        )
+        kpis.forEachIndexed { idx, (label, countStr, paintVal) ->
+            val cx = stripLeft + colWidth * idx + 12f
+            canvas.drawText(label, cx, y + 17f, mutedText)
+            canvas.drawText(countStr, cx, y + 38f, paintVal)
+        }
+
+        y += 72f
+
+        fun drawHeader(topY: Float): Float {
+            canvas.drawRect(30f, topY - 12f, PAGE_WIDTH - 30f, topY + 6f, headerBg)
+            canvas.drawText("#", 36f, topY, boldDark)
+            canvas.drawText("Staff Name", 62f, topY, boldDark)
+            canvas.drawText("Role", 220f, topY, boldDark)
+            canvas.drawText("Status", 315f, topY, boldDark)
+            canvas.drawText("OT / Adv", 430f, topY, boldDark)
+            return topY + 18f
+        }
+
+        y = drawHeader(y)
+        if (activeStaff.isEmpty()) {
+            canvas.drawText("No staff members registered.", 36f, y, bodyDark)
+        } else {
+            activeStaff.forEachIndexed { idx, member ->
+                if (y > PAGE_HEIGHT - 60f) {
+                    nextPage()
+                    y = drawHeader(42f)
+                }
+                val rec = attendance.firstOrNull { it.staffId == member.id && it.dateKey == dateKey }
+                val statusLabel = StaffAttendanceUtils.statusDisplayLabel(rec?.status)
+                val statusPaint = when (rec?.status) {
+                    "PRESENT" -> greenBold
+                    "HALF_DAY" -> amberBold
+                    "ABSENT" -> redBold
+                    "LEAVE" -> blueBold
+                    else -> mutedText
+                }
+                val otAdv = buildString {
+                    if ((rec?.overtimeHours ?: 0.0) > 0.0) append("OT ${formatNumber(rec!!.overtimeHours)}h ")
+                    if ((rec?.advancePaid ?: 0.0) > 0.0) append("Adv ${formatRupees(rec!!.advancePaid)}")
+                }.ifBlank { "-" }
+
+                canvas.drawText("${idx + 1}", 36f, y, bodyDark)
+                canvas.drawText(member.name.take(24), 62f, y, boldDark)
+                canvas.drawText(member.role.take(14), 220f, y, bodyDark)
+                canvas.drawText(statusLabel, 315f, y, statusPaint)
+                canvas.drawText(otAdv.take(22), 430f, y, bodyDark)
+                y += 7f
+                canvas.drawLine(30f, y, PAGE_WIDTH - 30f, y, borderPaint)
+                y += 14f
+            }
+        }
+
+        doc.finishPage(page)
+        doc.writeTo(outputStream)
+        doc.close()
+    }
+
+    fun printOrShareDayAttendancePdf(
+        context: Context,
+        dateKey: String,
+        dateLabel: String,
+        activeStaff: List<StaffEntity>,
+        attendance: List<AttendanceEntity>,
+        summary: DailyAttendanceSummary,
+        shop: ShopSettingsEntity?
+    ) {
+        val dir = File(context.cacheDir, "attendance").apply { mkdirs() }
+        val file = File(dir, "Aravalli_Staff_Day_${dateKey}.pdf")
+        FileOutputStream(file).use {
+            writeDayAttendancePdf(it, dateKey, dateLabel, activeStaff, attendance, summary, shop)
+        }
+        val title = "ARAVALLI XSALE - Staff Attendance ($dateKey)"
+        printPdfFile(context, file, title, title)
+    }
+
+    fun writeStaffRangeAttendancePdf(
+        outputStream: OutputStream,
+        report: StaffRangeAttendanceReport,
+        shop: ShopSettingsEntity?
+    ) {
+        val doc = PdfDocument()
+        var pageNum = 1
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+        var canvas = page.canvas
+
+        val darkInk = Paint().apply { color = Color.rgb(17, 24, 39); isAntiAlias = true }
+        val creamBg = Paint().apply { color = Color.rgb(250, 247, 242); isAntiAlias = true }
+        val headerBg = Paint().apply { color = Color.rgb(243, 244, 246); isAntiAlias = true }
+        val borderPaint = Paint().apply { color = Color.rgb(220, 224, 230); strokeWidth = 1f }
+
+        val whiteTitle = Paint().apply { color = Color.WHITE; textSize = 15.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); isAntiAlias = true }
+        val whiteSub = Paint().apply { color = Color.rgb(215, 220, 228); textSize = 9.2f; isAntiAlias = true }
+        val boldDark = Paint().apply { color = Color.rgb(17, 24, 39); textSize = 9.8f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); isAntiAlias = true }
+        val bodyDark = Paint().apply { color = Color.rgb(55, 65, 81); textSize = 9f; isAntiAlias = true }
+        val mutedText = Paint().apply { color = Color.rgb(107, 114, 128); textSize = 8.2f; isAntiAlias = true }
+        val greenBold = Paint(boldDark).apply { color = Color.rgb(21, 128, 61) }
+        val amberBold = Paint(boldDark).apply { color = Color.rgb(180, 83, 9) }
+        val redBold = Paint(boldDark).apply { color = Color.rgb(198, 40, 40) }
+        val blueBold = Paint(boldDark).apply { color = Color.rgb(29, 78, 216) }
+
+        fun nextPage() {
+            doc.finishPage(page)
+            pageNum += 1
+            page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNum).create())
+            canvas = page.canvas
+        }
+
+        val shopAddressLine = "${shop?.shopName?.ifBlank { "Aravalli Steel & PVC Furniture" } ?: "Aravalli Steel & PVC Furniture"}, Shyam Arcade, 14, Meghraj Rd, Modasa, 383315"
+        canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 96f, darkInk)
+        canvas.drawText("ARAVALLI XSALE — Staff Attendance Report", 30f, 32f, whiteTitle)
+        canvas.drawText(shopAddressLine.take(92), 30f, 51f, whiteSub)
+        canvas.drawText("Staff: ${report.staff.name} (${report.staff.role})   •   Period: ${report.fromDateKey} to ${report.toDateKey}", 30f, 70f, whiteSub)
+        if (report.staff.dailyWage > 0) {
+            val approxEarned = (report.effectiveWorkingDays * report.staff.dailyWage) - report.totalAdvancePaid
+            canvas.drawText("Wage: ${formatRupees(report.staff.dailyWage)}/day   •   Adv: ${formatRupees(report.totalAdvancePaid)}   •   Net Pay Est.: ${formatRupees(approxEarned.coerceAtLeast(0.0))}", 30f, 86f, whiteSub)
+        }
+
+        // 5-Column KPI Summary Strip: P, H, A, L, Effective Days (P + 0.5*H)
+        var y = 110f
+        val stripLeft = 30f
+        val stripWidth = PAGE_WIDTH - 60f
+        val colWidth = stripWidth / 5f
+        canvas.drawRect(stripLeft, y, stripLeft + stripWidth, y + 52f, creamBg)
+        canvas.drawLine(stripLeft, y, stripLeft + stripWidth, y, borderPaint)
+        canvas.drawLine(stripLeft, y + 52f, stripLeft + stripWidth, y + 52f, borderPaint)
+        for (i in 1..4) {
+            val x = stripLeft + colWidth * i
+            canvas.drawLine(x, y + 6f, x, y + 46f, borderPaint)
+        }
+
+        val effectiveText = if (report.effectiveWorkingDays % 1.0 == 0.0) {
+            report.effectiveWorkingDays.toInt().toString()
+        } else {
+            String.format(java.util.Locale.getDefault(), "%.1f", report.effectiveWorkingDays)
+        }
+
+        val kpiCols = listOf(
+            Triple("Present (P)", report.presentCount.toString(), greenBold),
+            Triple("Half Day (H)", report.halfDayCount.toString(), amberBold),
+            Triple("Absent (A)", report.absentCount.toString(), redBold),
+            Triple("Leave (L)", report.leaveCount.toString(), blueBold),
+            Triple("Eff. Days", effectiveText, boldDark)
+        )
+        kpiCols.forEachIndexed { idx, (label, valStr, valPaint) ->
+            val cx = stripLeft + colWidth * idx + 8f
+            canvas.drawText(label, cx, y + 17f, mutedText)
+            canvas.drawText(valStr, cx, y + 38f, valPaint)
+        }
+
+        y += 72f
+
+        fun drawHistoryHeader(topY: Float): Float {
+            canvas.drawRect(30f, topY - 12f, PAGE_WIDTH - 30f, topY + 6f, headerBg)
+            canvas.drawText("Date", 36f, topY, boldDark)
+            canvas.drawText("Status", 145f, topY, boldDark)
+            canvas.drawText("OT Hrs", 275f, topY, boldDark)
+            canvas.drawText("Advance", 350f, topY, boldDark)
+            canvas.drawText("Note", 435f, topY, boldDark)
+            return topY + 18f
+        }
+
+        y = drawHistoryHeader(y)
+        if (report.records.isEmpty()) {
+            canvas.drawText("No attendance records marked in this period.", 36f, y, bodyDark)
+        } else {
+            report.records.forEach { rec ->
+                if (y > PAGE_HEIGHT - 65f) {
+                    nextPage()
+                    y = drawHistoryHeader(42f)
+                }
+                val statusPaint = when (rec.status) {
+                    "PRESENT" -> greenBold
+                    "HALF_DAY" -> amberBold
+                    "ABSENT" -> redBold
+                    "LEAVE" -> blueBold
+                    else -> mutedText
+                }
+                canvas.drawText(rec.dateKey, 36f, y, bodyDark)
+                canvas.drawText(StaffAttendanceUtils.statusDisplayLabel(rec.status), 145f, y, statusPaint)
+                canvas.drawText(if (rec.overtimeHours > 0) "${formatNumber(rec.overtimeHours)}h" else "-", 275f, y, bodyDark)
+                canvas.drawText(if (rec.advancePaid > 0) formatRupees(rec.advancePaid) else "-", 350f, y, bodyDark)
+                canvas.drawText(rec.note.ifBlank { "-" }.take(22), 435f, y, bodyDark)
+
+                y += 7f
+                canvas.drawLine(30f, y, PAGE_WIDTH - 30f, y, borderPaint)
+                y += 14f
+            }
+        }
+
+        y += 12f
+        if (y > PAGE_HEIGHT - 60f) {
+            nextPage()
+            y = 42f
+        }
+        canvas.drawRect(30f, y, PAGE_WIDTH - 30f, y + 32f, darkInk)
+        canvas.drawText(
+            "Effective Working Days (P + 0.5×H): $effectiveText   •   Records: ${report.records.size}",
+            42f,
+            y + 20f,
+            Paint(whiteTitle).apply { textSize = 11f }
+        )
+
+        doc.finishPage(page)
+        doc.writeTo(outputStream)
+        doc.close()
+    }
+
+    fun printOrShareStaffRangeAttendancePdf(
+        context: Context,
+        report: StaffRangeAttendanceReport,
+        shop: ShopSettingsEntity?
+    ) {
+        val dir = File(context.cacheDir, "attendance").apply { mkdirs() }
+        val safeStaff = report.staff.name.replace(Regex("[^A-Za-z0-9_-]"), "_").take(25)
+        val file = File(dir, "Aravalli_Attendance_${safeStaff}_${report.fromDateKey}_to_${report.toDateKey}.pdf")
+        FileOutputStream(file).use {
+            writeStaffRangeAttendancePdf(it, report, shop)
+        }
+        val title = "ARAVALLI XSALE - ${report.staff.name} (${report.fromDateKey} to ${report.toDateKey})"
+        printPdfFile(context, file, title, title)
+    }
+
     fun writeReportPdf(
         outputStream: OutputStream,
         reportTitle: String,
@@ -516,11 +1021,23 @@ object PdfGenerator {
         val safeName = estimate.estimateNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val file = File(dir, "PVC_Bill_${safeName}.pdf")
         FileOutputStream(file).use { writeEstimatePdf(it, estimate, shop) }
+        printPdfFile(
+            context = context,
+            file = file,
+            jobName = "PVC Bill - ${estimate.customerName}",
+            fallbackShareTitle = "PVC Bill ${estimate.estimateNumber} - ${estimate.customerName}"
+        )
+    }
 
+    private fun printPdfFile(
+        context: Context,
+        file: File,
+        jobName: String,
+        fallbackShareTitle: String
+    ) {
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
         if (printManager != null) {
             try {
-                val jobName = "PVC Bill - ${estimate.customerName}"
                 val adapter = object : PrintDocumentAdapter() {
                     override fun onLayout(
                         oldAttributes: PrintAttributes?,
@@ -533,7 +1050,7 @@ object PdfGenerator {
                             callback?.onLayoutCancelled()
                             return
                         }
-                        val info = PrintDocumentInfo.Builder("PVC_Bill_${safeName}.pdf")
+                        val info = PrintDocumentInfo.Builder(file.name)
                             .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
                             .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
                             .build()
@@ -572,7 +1089,7 @@ object PdfGenerator {
                 // Fallback to share chooser if PrintManager is unavailable
             }
         }
-        sharePdfFile(context, file, "PVC Bill ${estimate.estimateNumber} - ${estimate.customerName}")
+        sharePdfFile(context, file, fallbackShareTitle)
     }
 
     fun sharePvcWhatsAppBill(context: Context, phoneRaw: String, message: String) {
