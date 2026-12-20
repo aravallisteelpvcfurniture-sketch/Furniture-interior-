@@ -37,9 +37,12 @@ import com.example.localization.LocalAppStrings
 import com.example.localization.stringsFor
 import com.example.ui.components.AravalliBrandHeader
 import com.example.ui.screens.*
+import androidx.compose.foundation.background
+import com.example.ui.components.AluminiumDomalCuttingDialog
 import com.example.ui.theme.AravalliXSaleTheme
 import com.example.ui.theme.CopperBrass
 import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.ReportCanvasCream
 import com.example.viewmodel.ShopViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -58,6 +61,7 @@ object AppRoutes {
     const val CARPENTER = "carpenter"
     const val MEASUREMENTS = "measurements"
     const val MEASUREMENTS_BALCONY = "measurements_balcony"
+    const val ALUMINIUM_DOMAL = "aluminium_domal"
     const val ESTIMATES = "estimates"
     const val BACKUP = "backup"
     const val AI_ASSISTANT = "ai_assistant"
@@ -219,6 +223,7 @@ private fun AuthenticatedShopShell(
         AppRoutes.CARPENTER -> strings.carpenterWork
         AppRoutes.MEASUREMENTS -> strings.steelRailing
         AppRoutes.MEASUREMENTS_BALCONY -> strings.steelRailing
+        AppRoutes.ALUMINIUM_DOMAL -> "Aluminium & Domal"
         AppRoutes.ESTIMATES -> strings.interiorEstimate
         AppRoutes.BACKUP -> strings.backupRestore
         AppRoutes.AI_ASSISTANT -> strings.aiAssistantTitle
@@ -385,6 +390,19 @@ private fun AuthenticatedShopShell(
                         }
                         composable(AppRoutes.MEASUREMENTS_BALCONY) {
                             MeasurementsScreen(viewModel = viewModel, initialTab = 1)
+                        }
+                        composable(AppRoutes.ALUMINIUM_DOMAL) {
+                            val shop by viewModel.shopSettings.collectAsStateWithLifecycle()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(ReportCanvasCream)
+                            ) {
+                                AluminiumDomalCuttingDialog(
+                                    shop = shop,
+                                    onDismiss = { navController.popBackStack() }
+                                )
+                            }
                         }
                         composable(AppRoutes.ESTIMATES) {
                             InteriorEstimateScreen(viewModel = viewModel)

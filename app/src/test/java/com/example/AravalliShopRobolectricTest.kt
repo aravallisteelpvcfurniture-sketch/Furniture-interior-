@@ -525,6 +525,10 @@ class AravalliShopRobolectricTest {
         )
 
         val summary = com.example.util.AluminiumDomalCalculator.calculate(entries)
+        assertEquals(16.0, entries[0].unitSqFt, 0.01) // 48 * 48 / 144
+        assertEquals(32.0, entries[0].totalSqFt, 0.01) // * 2 qty
+        assertEquals(30.0, entries[1].totalSqFt, 0.01) // 72 * 60 / 144
+        assertEquals(62.0, summary.totalWindowSqFt, 0.01)
         assertEquals(2, summary.seriesSummaries.size)
         assertEquals(7, summary.totalGlassPcs) // 2*2 + 3*1
         assertEquals(14, summary.totalRollers) // 2*4 + 1*6
@@ -550,6 +554,7 @@ class AravalliShopRobolectricTest {
         val waText = com.example.util.AluminiumDomalCalculator.formatWhatsAppOrderText(summary, costs, showCosts = true)
         assertFalse("Must never contain word Bars", waText.contains("Bars", ignoreCase = true))
         assertTrue(waText.contains("Aravalli Steel PVC Furniture", ignoreCase = true))
+        assertTrue(waText.contains("62.00 SqFt"))
         assertTrue(waText.contains("pcs"))
     }
 

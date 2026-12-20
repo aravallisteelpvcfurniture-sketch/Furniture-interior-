@@ -351,6 +351,48 @@ fun AluminiumDomalCuttingDialog(
                         )
                     }
 
+                    // Live Sq.Ft preview as soon as Width & Height are entered
+                    val liveWidthIn = widthText.toDoubleOrNull()
+                    val liveHeightIn = heightText.toDoubleOrNull()
+                    val liveQty = qtyText.trim().toIntOrNull()?.takeIf { it > 0 } ?: 1
+                    if (liveWidthIn != null && liveWidthIn > 0.0 && liveHeightIn != null && liveHeightIn > 0.0) {
+                        val singleSqFt = (liveWidthIn * liveHeightIn) / 144.0
+                        val totalLiveSqFt = singleSqFt * liveQty
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = AravalliNavyContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MeasurementHeaderNavy.copy(alpha = 0.25f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("live_window_sqft_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (liveQty > 1) "Size Sq.Ft (× $liveQty Qty)" else "Window Area",
+                                    color = MeasurementHeaderNavy,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (liveQty > 1) {
+                                        "${String.format(Locale.US, "%.2f", singleSqFt)} × $liveQty = ${String.format(Locale.US, "%.2f", totalLiveSqFt)} Sq.Ft"
+                                    } else {
+                                        "${String.format(Locale.US, "%.2f", singleSqFt)} Sq.Ft"
+                                    },
+                                    color = ParchiRed,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
                     validationMessage?.let { msg ->
                         Text(
                             text = msg,
@@ -401,12 +443,24 @@ fun AluminiumDomalCuttingDialog(
                     // Added Window List
                     if (windows.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Windows List (${windows.sumOf { it.qty }} pcs)",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = AppleDarkInk,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Windows List (${windows.sumOf { it.qty }} pcs)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AppleDarkInk,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Total: ${String.format(Locale.US, "%.2f", summary.totalWindowSqFt)} Sq.Ft",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ParchiRed,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             windows.forEachIndexed { idx, win ->
                                 val seriesTint = if (win.series == AluminiumSeries.DOMAL) ExpenseAmber else MeasurementHeaderNavy
                                 val seriesBg = if (win.series == AluminiumSeries.DOMAL) ExpenseAmberBg else AravalliNavyContainer
@@ -445,7 +499,7 @@ fun AluminiumDomalCuttingDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "${AluminiumDomalCalculator.formatDim(win.widthIn)}\" × ${AluminiumDomalCalculator.formatDim(win.heightIn)}\" • Qty ${win.qty}",
+                                                text = "${AluminiumDomalCalculator.formatDim(win.widthIn)}\" × ${AluminiumDomalCalculator.formatDim(win.heightIn)}\" • Qty ${win.qty} • ${String.format(Locale.US, "%.2f", win.totalSqFt)} Sq.Ft",
                                                 color = AppleTextMuted,
                                                 style = MaterialTheme.typography.labelSmall
                                             )
@@ -755,7 +809,8 @@ fun AluminiumDomalCuttingDialog(
                                 context = context,
                                 summary = summary,
                                 costs = costBreakdown,
-                                showCostSection = showCostPanel || costBreakdown.totalEstimate > 0.0
+                                showCostSection = showCostPanel || costBreakdown.totalEstimate > 0.0,
+                                shop = shop
                             )
                         },
                         enabled = windows.isNotEmpty(),

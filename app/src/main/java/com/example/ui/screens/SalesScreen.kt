@@ -64,7 +64,7 @@ fun SalesScreen(
         if (uri != null && saleToSave != null) {
             try {
                 context.contentResolver.openOutputStream(uri)?.use { out ->
-                    PdfGenerator.writeSaleInvoicePdf(out, saleToSave, shop)
+                    PdfGenerator.writeSaleInvoicePdf(out, saleToSave, shop, context)
                 }
                 viewModel.emitMessage("PDF saved: ${saleToSave.invoiceNumber}")
             } catch (e: Exception) {

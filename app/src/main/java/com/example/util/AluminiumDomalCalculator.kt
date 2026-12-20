@@ -27,7 +27,12 @@ data class AluminiumWindowEntry(
     val qty: Int,
     val widthIn: Double,
     val heightIn: Double
-)
+) {
+    val unitSqFt: Double
+        get() = if (widthIn > 0.0 && heightIn > 0.0) (widthIn * heightIn) / 144.0 else 0.0
+    val totalSqFt: Double
+        get() = unitSqFt * qty.coerceAtLeast(1)
+}
 
 data class OptimalPipePlan(
     val series: AluminiumSeries,
@@ -93,7 +98,8 @@ data class AluminiumCuttingSummary(
     val totalLocks: Int,
     val grandPipeWeightKg: Double,
     val grandWasteFt: Double,
-    val grandWasteWeightKg: Double
+    val grandWasteWeightKg: Double,
+    val totalWindowSqFt: Double = 0.0
 )
 
 object AluminiumDomalCalculator {
@@ -354,7 +360,8 @@ object AluminiumDomalCalculator {
             totalLocks = locks,
             grandPipeWeightKg = seriesSummaries.sumOf { it.totalWeightKg },
             grandWasteFt = seriesSummaries.sumOf { it.totalWasteFt },
-            grandWasteWeightKg = seriesSummaries.sumOf { it.totalWasteWeightKg }
+            grandWasteWeightKg = seriesSummaries.sumOf { it.totalWasteWeightKg },
+            totalWindowSqFt = windows.sumOf { it.totalSqFt }
         )
     }
 
@@ -396,9 +403,9 @@ object AluminiumDomalCalculator {
         appendLine("Shyam Arcade, 14, Meghraj Rd, Modasa, 383315")
         appendLine("*Aluminium & Domal Cutting List (Mal Ki Parchi)*")
         appendLine("--------------------------------")
-        appendLine("*Windows (${summary.windows.sumOf { it.qty }} pcs):*")
+        appendLine("*Windows (${summary.windows.sumOf { it.qty }} pcs | ${String.format(Locale.US, "%.2f", summary.totalWindowSqFt)} SqFt):*")
         summary.windows.forEachIndexed { idx, w ->
-            appendLine("${idx + 1}. [${w.series.displayName}] ${w.type.displayName} - ${formatDim(w.widthIn)}\" x ${formatDim(w.heightIn)}\" (Qty ${w.qty})")
+            appendLine("${idx + 1}. [${w.series.displayName}] ${w.type.displayName} - ${formatDim(w.widthIn)}\" x ${formatDim(w.heightIn)}\" (Qty ${w.qty} • ${String.format(Locale.US, "%.2f", w.totalSqFt)} SqFt)")
         }
         appendLine("--------------------------------")
         appendLine("*Pipe Requirement (Auto 12/16 Ft):*")

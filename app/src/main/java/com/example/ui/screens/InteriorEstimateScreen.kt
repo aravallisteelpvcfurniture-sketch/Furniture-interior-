@@ -57,7 +57,7 @@ fun InteriorEstimateScreen(
         if (uri != null && est != null) {
             runCatching {
                 context.contentResolver.openOutputStream(uri)?.use { out ->
-                    PdfGenerator.writeEstimatePdf(out, est, shop)
+                    PdfGenerator.writeEstimatePdf(out, est, shop, context)
                 }
             }.onSuccess {
                 viewModel.emitMessage("Estimate PDF saved")

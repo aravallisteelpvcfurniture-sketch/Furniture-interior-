@@ -101,6 +101,14 @@ fun MoreToolsScreen(
             badge = "$totalMeasurementsCount"
         ),
         WorkshopModuleTile(
+            route = "aluminium_domal",
+            title = "Aluminium & Domal",
+            subtitle = "Mal Ki Parchi • 12/16 Ft Pipe",
+            icon = Icons.Filled.Window,
+            accent = ExpenseAmber,
+            badge = "LIST"
+        ),
+        WorkshopModuleTile(
             route = "estimates",
             title = s.interiorEstimate,
             subtitle = "${s.modularKitchen} • ${s.fullInterior}",

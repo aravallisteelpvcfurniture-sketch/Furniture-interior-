@@ -3,8 +3,13 @@ package com.example.util
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
@@ -17,6 +22,7 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import androidx.core.content.FileProvider
+import com.example.R
 import com.example.data.local.AttendanceEntity
 import com.example.data.local.InteriorEstimateEntity
 import com.example.data.local.MeasurementEntity
@@ -33,10 +39,69 @@ object PdfGenerator {
     private const val PAGE_WIDTH = 595
     private const val PAGE_HEIGHT = 842
 
+    @Volatile
+    private var cachedLogoBitmap: Bitmap? = null
+
+    private fun getBrandLogoBitmap(context: Context): Bitmap? {
+        cachedLogoBitmap?.let { if (!it.isRecycled) return it }
+        return try {
+            val opts = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeResource(context.resources, R.drawable.ic_aravalli_brand_logo, opts)
+            var sample = 1
+            while (opts.outWidth / sample > 512 || opts.outHeight / sample > 512) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+            }
+            BitmapFactory.decodeResource(context.resources, R.drawable.ic_aravalli_brand_logo, decodeOpts)
+                ?.also { cachedLogoBitmap = it }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Draws the Aravalli Steel logo inside a crisp white circular badge on dark PDF headers.
+     * Returns the X coordinate where the header title/subtitle text should begin.
+     */
+    private fun drawBrandHeaderLogo(
+        context: Context?,
+        canvas: Canvas,
+        headerHeight: Float,
+        defaultTextX: Float = 36f,
+        leftX: Float = 26f,
+        logoSize: Float = 56f
+    ): Float {
+        if (context == null) return defaultTextX
+        val bitmap = getBrandLogoBitmap(context) ?: return defaultTextX
+        val topY = (headerHeight - logoSize) / 2f
+        val cx = leftX + logoSize / 2f
+        val cy = topY + logoSize / 2f
+        val badgePaint = Paint().apply {
+            color = Color.WHITE
+            isAntiAlias = true
+        }
+        canvas.drawCircle(cx, cy, logoSize / 2f + 2f, badgePaint)
+        val clipPath = Path().apply {
+            addCircle(cx, cy, logoSize / 2f, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(clipPath)
+        val dest = RectF(leftX, topY, leftX + logoSize, topY + logoSize)
+        val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(bitmap, null, dest, bmpPaint)
+        canvas.restore()
+        return leftX + logoSize + 14f
+    }
+
     fun writeSaleInvoicePdf(
         outputStream: OutputStream,
         sale: SaleEntity,
-        shop: ShopSettingsEntity?
+        shop: ShopSettingsEntity?,
+        context: Context? = null
     ) {
         val doc = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create()
@@ -63,14 +128,15 @@ object PdfGenerator {
         // Top Brand Header
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 112f, navyPaint)
         canvas.drawRect(0f, 112f, PAGE_WIDTH.toFloat(), 118f, copperPaint)
-        canvas.drawText(shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase() ?: "ARAVALLI STEEL PVC FURNITURE", 36f, 44f, whiteTitle)
-        canvas.drawText(shop?.shopLocation?.ifBlank { "Modasa, Gujarat" } ?: "Modasa, Gujarat", 36f, 65f, whiteSub)
+        val saleTextX = drawBrandHeaderLogo(context, canvas, headerHeight = 112f, defaultTextX = 36f, leftX = 28f, logoSize = 62f)
+        canvas.drawText(shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase() ?: "ARAVALLI STEEL PVC FURNITURE", saleTextX, 44f, whiteTitle)
+        canvas.drawText(shop?.shopLocation?.ifBlank { "Modasa, Gujarat" } ?: "Modasa, Gujarat", saleTextX, 65f, whiteSub)
         val phoneLine = buildString {
             if (!shop?.shopPhone.isNullOrBlank()) append("Mo: ${shop?.shopPhone}   ")
             if (!shop?.gstNumber.isNullOrBlank()) append("GSTIN: ${shop?.gstNumber}")
         }.ifBlank { "PVC Modular Kitchen • Wardrobe • SS 304 Railing • Aluminium Glass Balcony" }
-        canvas.drawText(phoneLine, 36f, 84f, whiteSub)
-        canvas.drawText("TAX / SALES INVOICE", 36f, 102f, Paint(whiteSub).apply { color = Color.rgb(240, 186, 128); typeface = Typeface.DEFAULT_BOLD })
+        canvas.drawText(phoneLine.take(72), saleTextX, 84f, whiteSub)
+        canvas.drawText("TAX / SALES INVOICE", saleTextX, 102f, Paint(whiteSub).apply { color = Color.rgb(240, 186, 128); typeface = Typeface.DEFAULT_BOLD })
 
         // Meta box
         canvas.drawRect(36f, 134f, PAGE_WIDTH - 36f, 204f, lightBgPaint)
@@ -148,11 +214,12 @@ object PdfGenerator {
     fun writeEstimatePdf(
         outputStream: OutputStream,
         estimate: InteriorEstimateEntity,
-        shop: ShopSettingsEntity?
+        shop: ShopSettingsEntity?,
+        context: Context? = null
     ) {
         val parsedPvc = PvcEstimateCodec.parseEstimate(estimate)
         if (parsedPvc.isPvcPop && parsedPvc.items.isNotEmpty()) {
-            writePvcEstimatePdf(outputStream, estimate, parsedPvc, shop)
+            writePvcEstimatePdf(outputStream, estimate, parsedPvc, shop, context)
             return
         }
 
@@ -172,9 +239,10 @@ object PdfGenerator {
 
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 106f, navyPaint)
         canvas.drawRect(0f, 106f, PAGE_WIDTH.toFloat(), 112f, copperPaint)
-        canvas.drawText(shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase() ?: "ARAVALLI STEEL PVC FURNITURE", 36f, 42f, whiteTitle)
-        canvas.drawText("${shop?.shopLocation ?: "Modasa, Gujarat"}  •  INTERIOR & MODULAR KITCHEN QUOTATION", 36f, 66f, whiteSub)
-        canvas.drawText("Estimate #: ${estimate.estimateNumber}   Date: ${formatDate(estimate.dateMillis)}", 36f, 88f, whiteSub)
+        val estTextX = drawBrandHeaderLogo(context, canvas, headerHeight = 106f, defaultTextX = 36f, leftX = 28f, logoSize = 60f)
+        canvas.drawText(shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase() ?: "ARAVALLI STEEL PVC FURNITURE", estTextX, 42f, whiteTitle)
+        canvas.drawText("${shop?.shopLocation ?: "Modasa, Gujarat"}  •  INTERIOR & MODULAR KITCHEN QUOTATION".take(76), estTextX, 66f, whiteSub)
+        canvas.drawText("Estimate #: ${estimate.estimateNumber}   Date: ${formatDate(estimate.dateMillis)}", estTextX, 88f, whiteSub)
 
         var y = 140f
         canvas.drawText("Customer: ${estimate.customerName} (${estimate.customerPhone})", 36f, y, boldDark); y += 18f
@@ -219,7 +287,8 @@ object PdfGenerator {
         outputStream: OutputStream,
         estimate: InteriorEstimateEntity,
         parsed: ParsedPvcEstimate,
-        shop: ShopSettingsEntity?
+        shop: ShopSettingsEntity?,
+        context: Context? = null
     ) {
         val doc = PdfDocument()
         var pageNum = 1
@@ -243,11 +312,12 @@ object PdfGenerator {
 
         // Clean Shop Header (#111827 Apple-minimalist printable header)
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 96f, darkInk)
+        val pvcTextX = drawBrandHeaderLogo(context, canvas, headerHeight = 96f, defaultTextX = 36f, leftX = 28f, logoSize = 56f)
         val shopName = shop?.shopName?.ifBlank { PvcEstimateCodec.SHOP_TITLE }?.uppercase()
             ?: PvcEstimateCodec.SHOP_TITLE.uppercase()
-        canvas.drawText(shopName, 36f, 38f, whiteTitle)
-        canvas.drawText("${PvcEstimateCodec.SHOP_ADDRESS}  •  PVC MEASUREMENT BILL", 36f, 60f, whiteSub)
-        canvas.drawText("Bill #: ${estimate.estimateNumber}   •   Date: ${formatDate(estimate.dateMillis)}", 36f, 79f, whiteSub)
+        canvas.drawText(shopName, pvcTextX, 38f, whiteTitle)
+        canvas.drawText("${PvcEstimateCodec.SHOP_ADDRESS}  •  PVC MEASUREMENT BILL".take(76), pvcTextX, 60f, whiteSub)
+        canvas.drawText("Bill #: ${estimate.estimateNumber}   •   Date: ${formatDate(estimate.dateMillis)}", pvcTextX, 79f, whiteSub)
 
         // Party Details Box
         canvas.drawRect(36f, 112f, PAGE_WIDTH - 36f, 174f, lightMutedBg)
@@ -339,7 +409,8 @@ object PdfGenerator {
     fun writeMeasurementPdf(
         outputStream: OutputStream,
         measurement: MeasurementEntity,
-        shop: ShopSettingsEntity?
+        shop: ShopSettingsEntity?,
+        context: Context? = null
     ) {
         val doc = PdfDocument()
         var pageNum = 1
@@ -364,8 +435,9 @@ object PdfGenerator {
         val headerSubtitle = if (shopLoc.isNotEmpty()) "$shopLoc  •  STEEL MEASUREMENT BILL" else "STEEL MEASUREMENT BILL"
 
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 96f, navyPaint)
-        canvas.drawText(shopName, 36f, 40f, whiteTitle)
-        canvas.drawText(headerSubtitle, 36f, 66f, whiteSub)
+        val msrTextX = drawBrandHeaderLogo(context, canvas, headerHeight = 96f, defaultTextX = 36f, leftX = 28f, logoSize = 56f)
+        canvas.drawText(shopName, msrTextX, 40f, whiteTitle)
+        canvas.drawText(headerSubtitle.take(76), msrTextX, 66f, whiteSub)
 
         var y = 128f
         canvas.drawText("Date: ${formatDate(measurement.dateMillis)}", 36f, y, bodyDark)
@@ -468,7 +540,8 @@ object PdfGenerator {
         totalExpenses: Double,
         netCashflow: Double,
         billsCount: Int,
-        shop: ShopSettingsEntity?
+        shop: ShopSettingsEntity?,
+        context: Context? = null
     ) {
         val doc = PdfDocument()
         var pageNum = 1
@@ -502,9 +575,10 @@ object PdfGenerator {
         val reportTypeLabel = if (isDaily) "Daily Detailed Report" else "Monthly Detailed Report"
         val shopAddressLine = "${shop?.shopName?.ifBlank { "Aravalli Steel & PVC Furniture" } ?: "Aravalli Steel & PVC Furniture"}, Shyam Arcade, 14, Meghraj Rd, Modasa, 383315"
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 90f, darkInk)
-        canvas.drawText("ARAVALLI XSALE — $reportTypeLabel", 30f, 34f, whiteTitle)
-        canvas.drawText(shopAddressLine.take(92), 30f, 54f, whiteSub)
-        canvas.drawText("Period: $periodLabel", 30f, 73f, whiteSub)
+        val repTextX = drawBrandHeaderLogo(context, canvas, headerHeight = 90f, defaultTextX = 30f, leftX = 24f, logoSize = 52f)
+        canvas.drawText("ARAVALLI XSALE — $reportTypeLabel", repTextX, 34f, whiteTitle)
+        canvas.drawText(shopAddressLine.take(78), repTextX, 54f, whiteSub)
+        canvas.drawText("Period: $periodLabel", repTextX, 73f, whiteSub)
 
         // 4-Column Summary Strip
         var y = 104f
@@ -671,7 +745,8 @@ object PdfGenerator {
                 totalExpenses = totalExpenses,
                 netCashflow = netCashflow,
                 billsCount = billsCount,
-                shop = shop
+                shop = shop,
+                context = context
             )
         }
         val title = if (isDaily) "ARAVALLI XSALE - Daily Report ($periodLabel)" else "ARAVALLI XSALE - Monthly Report ($periodLabel)"
@@ -685,7 +760,8 @@ object PdfGenerator {
         activeStaff: List<StaffEntity>,
         attendance: List<AttendanceEntity>,
         summary: DailyAttendanceSummary,
-        shop: ShopSettingsEntity?
+        shop: ShopSettingsEntity?,
+        context: Context? = null
     ) {
         val doc = PdfDocument()
         var pageNum = 1
@@ -716,9 +792,10 @@ object PdfGenerator {
 
         val shopAddressLine = "${shop?.shopName?.ifBlank { "Aravalli Steel & PVC Furniture" } ?: "Aravalli Steel & PVC Furniture"}, Shyam Arcade, 14, Meghraj Rd, Modasa, 383315"
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 90f, darkInk)
-        canvas.drawText("ARAVALLI XSALE — Daily Staff Attendance", 30f, 34f, whiteTitle)
-        canvas.drawText(shopAddressLine.take(92), 30f, 54f, whiteSub)
-        canvas.drawText("Date: $dateKey ($dateLabel) • Staff: ${activeStaff.size}", 30f, 73f, whiteSub)
+        val dayTextX = drawBrandHeaderLogo(context, canvas, headerHeight = 90f, defaultTextX = 30f, leftX = 24f, logoSize = 52f)
+        canvas.drawText("ARAVALLI XSALE — Daily Staff Attendance", dayTextX, 34f, whiteTitle)
+        canvas.drawText(shopAddressLine.take(78), dayTextX, 54f, whiteSub)
+        canvas.drawText("Date: $dateKey ($dateLabel) • Staff: ${activeStaff.size}", dayTextX, 73f, whiteSub)
 
         var y = 104f
         val stripLeft = 30f
@@ -807,7 +884,7 @@ object PdfGenerator {
         val dir = File(context.cacheDir, "attendance").apply { mkdirs() }
         val file = File(dir, "Aravalli_Staff_Day_${dateKey}.pdf")
         FileOutputStream(file).use {
-            writeDayAttendancePdf(it, dateKey, dateLabel, activeStaff, attendance, summary, shop)
+            writeDayAttendancePdf(it, dateKey, dateLabel, activeStaff, attendance, summary, shop, context)
         }
         val title = "ARAVALLI XSALE - Staff Attendance ($dateKey)"
         printPdfFile(context, file, title, title)
@@ -816,7 +893,8 @@ object PdfGenerator {
     fun writeStaffRangeAttendancePdf(
         outputStream: OutputStream,
         report: StaffRangeAttendanceReport,
-        shop: ShopSettingsEntity?
+        shop: ShopSettingsEntity?,
+        context: Context? = null
     ) {
         val doc = PdfDocument()
         var pageNum = 1
@@ -847,12 +925,13 @@ object PdfGenerator {
 
         val shopAddressLine = "${shop?.shopName?.ifBlank { "Aravalli Steel & PVC Furniture" } ?: "Aravalli Steel & PVC Furniture"}, Shyam Arcade, 14, Meghraj Rd, Modasa, 383315"
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 96f, darkInk)
-        canvas.drawText("ARAVALLI XSALE — Staff Attendance Report", 30f, 32f, whiteTitle)
-        canvas.drawText(shopAddressLine.take(92), 30f, 51f, whiteSub)
-        canvas.drawText("Staff: ${report.staff.name} (${report.staff.role})   •   Period: ${report.fromDateKey} to ${report.toDateKey}", 30f, 70f, whiteSub)
+        val staffTextX = drawBrandHeaderLogo(context, canvas, headerHeight = 96f, defaultTextX = 30f, leftX = 24f, logoSize = 54f)
+        canvas.drawText("ARAVALLI XSALE — Staff Attendance Report", staffTextX, 32f, whiteTitle)
+        canvas.drawText(shopAddressLine.take(78), staffTextX, 51f, whiteSub)
+        canvas.drawText("Staff: ${report.staff.name} (${report.staff.role})   •   Period: ${report.fromDateKey} to ${report.toDateKey}".take(82), staffTextX, 70f, whiteSub)
         if (report.staff.dailyWage > 0) {
             val approxEarned = (report.effectiveWorkingDays * report.staff.dailyWage) - report.totalAdvancePaid
-            canvas.drawText("Wage: ${formatRupees(report.staff.dailyWage)}/day   •   Adv: ${formatRupees(report.totalAdvancePaid)}   •   Net Pay Est.: ${formatRupees(approxEarned.coerceAtLeast(0.0))}", 30f, 86f, whiteSub)
+            canvas.drawText("Wage: ${formatRupees(report.staff.dailyWage)}/day   •   Adv: ${formatRupees(report.totalAdvancePaid)}   •   Net Pay Est.: ${formatRupees(approxEarned.coerceAtLeast(0.0))}".take(84), staffTextX, 86f, whiteSub)
         }
 
         // 5-Column KPI Summary Strip: P, H, A, L, Effective Days (P + 0.5*H)
@@ -954,7 +1033,7 @@ object PdfGenerator {
         val safeStaff = report.staff.name.replace(Regex("[^A-Za-z0-9_-]"), "_").take(25)
         val file = File(dir, "Aravalli_Attendance_${safeStaff}_${report.fromDateKey}_to_${report.toDateKey}.pdf")
         FileOutputStream(file).use {
-            writeStaffRangeAttendancePdf(it, report, shop)
+            writeStaffRangeAttendancePdf(it, report, shop, context)
         }
         val title = "ARAVALLI XSALE - ${report.staff.name} (${report.fromDateKey} to ${report.toDateKey})"
         printPdfFile(context, file, title, title)
@@ -965,7 +1044,8 @@ object PdfGenerator {
         summary: AluminiumCuttingSummary,
         costs: AluminiumCostBreakdown?,
         showCostSection: Boolean,
-        shop: ShopSettingsEntity?
+        shop: ShopSettingsEntity?,
+        context: Context? = null
     ) {
         val doc = PdfDocument()
         var pageNum = 1
@@ -995,18 +1075,20 @@ object PdfGenerator {
 
         val shopTitle = shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase() ?: "ARAVALLI STEEL PVC FURNITURE"
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 88f, navyPaint)
-        canvas.drawText(shopTitle, 30f, 32f, whiteTitle)
-        canvas.drawText("Shyam Arcade, 14, Meghraj Rd, Modasa, Gujarat 383315", 30f, 50f, whiteSub)
-        canvas.drawText("Aluminium & Domal Cutting List (Mal Ki Parchi)  •  ${formatDate(System.currentTimeMillis())}", 30f, 70f, whiteSub)
+        val aluTextX = drawBrandHeaderLogo(context, canvas, headerHeight = 88f, defaultTextX = 30f, leftX = 24f, logoSize = 52f)
+        canvas.drawText(shopTitle, aluTextX, 32f, whiteTitle)
+        canvas.drawText("Shyam Arcade, 14, Meghraj Rd, Modasa, Gujarat 383315", aluTextX, 50f, whiteSub)
+        canvas.drawText("Aluminium & Domal Cutting List (Mal Ki Parchi)  •  ${formatDate(System.currentTimeMillis())}", aluTextX, 70f, whiteSub)
 
         var y = 108f
 
-        // Section 1: Windows List
+        // Section 1: Windows List (with Sq.Ft column)
         canvas.drawRect(30f, y - 12f, PAGE_WIDTH - 30f, y + 6f, sectionBg)
         canvas.drawText("#", 36f, y, boldDark)
-        canvas.drawText("Series", 62f, y, boldDark)
-        canvas.drawText("Window Type", 145f, y, boldDark)
-        canvas.drawText("Size (W × H Inch)", 340f, y, boldDark)
+        canvas.drawText("Series", 58f, y, boldDark)
+        canvas.drawText("Window Type", 125f, y, boldDark)
+        canvas.drawText("Size (Inch)", 280f, y, boldDark)
+        canvas.drawText("Sq.Ft", 415f, y, boldDark)
         canvas.drawText("Qty", PAGE_WIDTH - 36f, y, rightBold)
         y += 18f
 
@@ -1017,14 +1099,22 @@ object PdfGenerator {
             }
             val seriesPaint = if (win.series == AluminiumSeries.DOMAL) amberBold else boldDark
             canvas.drawText("${idx + 1}", 36f, y, bodyDark)
-            canvas.drawText(win.series.displayName, 62f, y, seriesPaint)
-            canvas.drawText(win.type.displayName.take(26), 145f, y, bodyDark)
-            canvas.drawText("${AluminiumDomalCalculator.formatDim(win.widthIn)}\" × ${AluminiumDomalCalculator.formatDim(win.heightIn)}\"", 340f, y, bodyDark)
+            canvas.drawText(win.series.displayName, 58f, y, seriesPaint)
+            canvas.drawText(win.type.displayName.take(22), 125f, y, bodyDark)
+            canvas.drawText("${AluminiumDomalCalculator.formatDim(win.widthIn)}\" × ${AluminiumDomalCalculator.formatDim(win.heightIn)}\"", 280f, y, bodyDark)
+            canvas.drawText(String.format(java.util.Locale.US, "%.2f", win.totalSqFt), 415f, y, redBold)
             canvas.drawText("${win.qty}", PAGE_WIDTH - 36f, y, rightRedBold)
             y += 7f
             canvas.drawLine(30f, y, PAGE_WIDTH - 30f, y, borderPaint)
             y += 14f
         }
+        canvas.drawText(
+            "Total Window Area: ${String.format(java.util.Locale.US, "%.2f", summary.totalWindowSqFt)} Sq.Ft (${summary.windows.sumOf { it.qty }} pcs)",
+            36f,
+            y + 2f,
+            redBold
+        )
+        y += 16f
 
         y += 8f
 
@@ -1164,7 +1254,7 @@ object PdfGenerator {
         val dir = File(context.cacheDir, "measurements").apply { mkdirs() }
         val file = File(dir, "Aravalli_Aluminium_Domal_Cutting_List.pdf")
         FileOutputStream(file).use {
-            writeAluminiumCuttingPdf(it, summary, costs, showCostSection, shop)
+            writeAluminiumCuttingPdf(it, summary, costs, showCostSection, shop, context)
         }
         val title = "ARAVALLI STEEL PVC FURNITURE - Aluminium & Domal List"
         printPdfFile(context, file, title, title)
@@ -1174,18 +1264,38 @@ object PdfGenerator {
         context: Context,
         summary: AluminiumCuttingSummary,
         costs: AluminiumCostBreakdown?,
-        showCostSection: Boolean
+        showCostSection: Boolean,
+        shop: ShopSettingsEntity? = null
     ) {
-        val message = AluminiumDomalCalculator.formatWhatsAppOrderText(summary, costs, showCostSection)
-        val waUri = AluminiumDomalCalculator.buildWhatsAppShareUri(message)
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, waUri))
-        } catch (_: Exception) {
-            val fallback = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, message)
+        val dir = File(context.cacheDir, "measurements").apply { mkdirs() }
+        val file = File(dir, "Aravalli_Aluminium_Domal_Cutting_List.pdf")
+        FileOutputStream(file).use {
+            writeAluminiumCuttingPdf(it, summary, costs, showCostSection, shop, context)
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val title = "Aluminium & Domal List (Mal Ki Parchi)"
+        val messageText = AluminiumDomalCalculator.formatWhatsAppOrderText(summary, costs, showCostSection)
+
+        val baseIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, messageText)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        var launched = false
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            try {
+                context.startActivity(Intent(baseIntent).apply { setPackage(pkg) })
+                launched = true
+                break
+            } catch (_: ActivityNotFoundException) {
+                // Try next WhatsApp package or fallback chooser
             }
-            context.startActivity(Intent.createChooser(fallback, "Share Aluminium & Domal List"))
+        }
+        if (!launched) {
+            context.startActivity(Intent.createChooser(baseIntent, title))
         }
     }
 
@@ -1198,7 +1308,8 @@ object PdfGenerator {
         totalExpenses: Double,
         netCashflow: Double,
         billsCount: Int,
-        shop: ShopSettingsEntity?
+        shop: ShopSettingsEntity?,
+        context: Context? = null
     ) {
         val doc = PdfDocument()
         val page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create())
@@ -1210,8 +1321,9 @@ object PdfGenerator {
         val bodyDark = Paint().apply { color = Color.rgb(45, 58, 71); textSize = 11.5f; isAntiAlias = true }
 
         canvas.drawRect(0f, 0f, PAGE_WIDTH.toFloat(), 100f, navyPaint)
-        canvas.drawText(shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase() ?: "ARAVALLI STEEL PVC FURNITURE", 36f, 42f, whiteTitle)
-        canvas.drawText("$reportTitle — $periodLabel", 36f, 70f, whiteSub)
+        val legacyRepX = drawBrandHeaderLogo(context, canvas, headerHeight = 100f, defaultTextX = 36f, leftX = 28f, logoSize = 56f)
+        canvas.drawText(shop?.shopName?.ifBlank { "ARAVALLI STEEL PVC FURNITURE" }?.uppercase() ?: "ARAVALLI STEEL PVC FURNITURE", legacyRepX, 42f, whiteTitle)
+        canvas.drawText("$reportTitle — $periodLabel", legacyRepX, 70f, whiteSub)
 
         var y = 145f
         listOf(
@@ -1233,7 +1345,7 @@ object PdfGenerator {
         val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
         val safeName = sale.invoiceNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val file = File(dir, "Invoice_${safeName}.pdf")
-        FileOutputStream(file).use { writeSaleInvoicePdf(it, sale, shop) }
+        FileOutputStream(file).use { writeSaleInvoicePdf(it, sale, shop, context) }
         sharePdfFile(context, file, "Invoice ${sale.invoiceNumber} - ${sale.customerName}")
     }
 
@@ -1241,7 +1353,7 @@ object PdfGenerator {
         val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
         val safeName = estimate.estimateNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val file = File(dir, "Estimate_${safeName}.pdf")
-        FileOutputStream(file).use { writeEstimatePdf(it, estimate, shop) }
+        FileOutputStream(file).use { writeEstimatePdf(it, estimate, shop, context) }
         sharePdfFile(context, file, "Estimate ${estimate.estimateNumber} - ${estimate.customerName}")
     }
 
@@ -1249,7 +1361,7 @@ object PdfGenerator {
         val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
         val safeName = estimate.estimateNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val file = File(dir, "PVC_Bill_${safeName}.pdf")
-        FileOutputStream(file).use { writeEstimatePdf(it, estimate, shop) }
+        FileOutputStream(file).use { writeEstimatePdf(it, estimate, shop, context) }
         printPdfFile(
             context = context,
             file = file,
@@ -1338,14 +1450,14 @@ object PdfGenerator {
     fun shareMeasurementPdf(context: Context, measurement: MeasurementEntity, shop: ShopSettingsEntity?) {
         val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
         val file = File(dir, "Bill_${measurement.id}.pdf")
-        FileOutputStream(file).use { writeMeasurementPdf(it, measurement, shop) }
+        FileOutputStream(file).use { writeMeasurementPdf(it, measurement, shop, context) }
         sharePdfFile(context, file, "Steel Measurement Bill - ${measurement.customerName}")
     }
 
     fun shareMeasurementWhatsAppPdf(context: Context, measurement: MeasurementEntity, shop: ShopSettingsEntity?) {
         val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
         val file = File(dir, "Bill_${measurement.id}.pdf")
-        FileOutputStream(file).use { writeMeasurementPdf(it, measurement, shop) }
+        FileOutputStream(file).use { writeMeasurementPdf(it, measurement, shop, context) }
 
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val digits = measurement.customerPhone.filter { it.isDigit() }
@@ -1401,7 +1513,7 @@ object PdfGenerator {
         val safePeriod = periodLabel.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val file = File(dir, "Aravalli_Report_${safePeriod}.pdf")
         FileOutputStream(file).use {
-            writeReportPdf(it, reportTitle, periodLabel, totalSales, totalReceived, totalExpenses, netCashflow, billsCount, shop)
+            writeReportPdf(it, reportTitle, periodLabel, totalSales, totalReceived, totalExpenses, netCashflow, billsCount, shop, context)
         }
         sharePdfFile(context, file, "$reportTitle ($periodLabel)")
     }
