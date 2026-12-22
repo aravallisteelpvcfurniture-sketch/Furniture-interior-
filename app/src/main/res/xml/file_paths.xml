@@ -3,4 +3,6 @@
     <cache-path name="shared_invoices" path="invoices/" />
     <cache-path name="shared_reports" path="reports/" />
     <cache-path name="shared_backups" path="backups/" />
+    <cache-path name="shared_measurements" path="measurements/" />
+    <cache-path name="shared_attendance" path="attendance/" />
 </paths>

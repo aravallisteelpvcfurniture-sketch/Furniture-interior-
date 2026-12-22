@@ -1,10 +1,14 @@
 package com.example
 
+import android.Manifest
 import android.app.Application
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -35,6 +39,7 @@ import com.example.data.repository.ShopRepository
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.stringsFor
+import com.example.notifications.NotificationHelper
 import com.example.ui.components.AravalliBrandHeader
 import com.example.ui.screens.*
 import androidx.compose.foundation.background
@@ -78,6 +83,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase calls
         configureAppCheck(this, intent)
+        NotificationHelper.createNotificationChannel(this)
         enableEdgeToEdge()
         setContent {
             AravalliXSaleTheme {
@@ -92,10 +98,22 @@ fun AravalliXSaleRoot() {
     val context = LocalContext.current
     val app = context.applicationContext as Application
     val isFirebaseAvailable = remember(context) {
-        try {
-            FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
-        } catch (_: Exception) {
-            false
+        NotificationHelper.isFirebaseConfigured(context)
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val notifPermissionLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { _ ->
+            NotificationHelper.markPromptedAtStartup(context)
+        }
+        LaunchedEffect(Unit) {
+            if (!NotificationHelper.hasNotificationPermission(context) &&
+                !NotificationHelper.hasPromptedAtStartup(context)
+            ) {
+                NotificationHelper.markPromptedAtStartup(context)
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 

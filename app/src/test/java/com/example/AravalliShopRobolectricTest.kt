@@ -559,6 +559,24 @@ class AravalliShopRobolectricTest {
     }
 
     @Test
+    fun `notification helper creates alert channel and persists token and prompt flags`() {
+        com.example.notifications.NotificationHelper.createNotificationChannel(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val channel = manager.getNotificationChannel(com.example.notifications.NotificationHelper.CHANNEL_ID)
+        assertNotNull("Expected aravalli_xsale_alerts notification channel", channel)
+        assertEquals(com.example.notifications.NotificationHelper.CHANNEL_NAME, channel.name.toString())
+        assertEquals(android.app.NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
+
+        assertFalse(com.example.notifications.NotificationHelper.hasPromptedAtStartup(context))
+        com.example.notifications.NotificationHelper.markPromptedAtStartup(context)
+        assertTrue(com.example.notifications.NotificationHelper.hasPromptedAtStartup(context))
+
+        assertNull(com.example.notifications.NotificationHelper.getSavedFcmToken(context))
+        com.example.notifications.NotificationHelper.saveFcmToken(context, "fcm_token_test_123")
+        assertEquals("fcm_token_test_123", com.example.notifications.NotificationHelper.getSavedFcmToken(context))
+    }
+
+    @Test
     fun `MainActivity launches cleanly without crashing`() {
         val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
         assertNotNull(controller.get())

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -27,12 +29,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.auth.signOutFromGoogle
 import com.example.data.repository.UserRole
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
+import com.example.notifications.NotificationHelper
 import com.example.ui.components.OwnerPinDialog
 import com.example.ui.theme.*
 import com.example.util.formatDateTime
@@ -61,6 +67,40 @@ fun BackupAndSettingsScreen(
         if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth.currentUser else null
     }
     var showOwnerPinDialog by remember { mutableStateOf(false) }
+
+    // Live notification permission state synced on return from App Info settings
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var notificationsEnabled by remember {
+        mutableStateOf(NotificationHelper.hasNotificationPermission(context))
+    }
+    val fcmConfigured = remember(context) { NotificationHelper.isFirebaseConfigured(context) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsEnabled = NotificationHelper.hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsEnabled = granted && NotificationHelper.hasNotificationPermission(context)
+        if (notificationsEnabled) {
+            viewModel.emitMessage(
+                if (language == AppLanguage.HI) "नोटिफिकेशन अलर्ट चालू हो गए हैं"
+                else "Notification alerts enabled"
+            )
+        } else {
+            viewModel.emitMessage(
+                if (language == AppLanguage.HI) "अनुमति बंद है — App Info से चालू करें"
+                else "Permission denied — enable it from App Info"
+            )
+        }
+    }
 
     // Shop Profile editable fields
     var shopName by remember(shop) { mutableStateOf(shop?.shopName ?: "Aravalli Steel PVC Furniture") }
@@ -271,6 +311,136 @@ fun BackupAndSettingsScreen(
                             Spacer(Modifier.width(8.dp))
                             Text(s.syncNow)
                         }
+                    }
+                }
+            }
+        }
+
+        // 2b. Notifications & Permissions Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth().testTag("notifications_settings_card"),
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            if (notificationsEnabled) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff,
+                            contentDescription = null,
+                            tint = if (notificationsEnabled) SyncOnlineTeal else ExpenseAmber
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (language == AppLanguage.HI) "नोटिफिकेशन और अनुमतियाँ" else "Notifications & Permissions",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (notificationsEnabled) {
+                                    if (language == AppLanguage.HI) "चालू • बिलिंग, रिपोर्ट और एस्टीमेट अलर्ट"
+                                    else "Enabled • Billing, report & estimate alerts"
+                                } else {
+                                    if (language == AppLanguage.HI) "बंद • अलर्ट पाने के लिए अनुमति दें"
+                                    else "Not enabled • Allow permission to receive alerts"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (notificationsEnabled) SyncOnlineTeal else ExpenseAmber
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (fcmConfigured) {
+                            if (language == AppLanguage.HI) "Firebase Cloud Messaging (Push): सक्रिय • चैनल: ${NotificationHelper.CHANNEL_ID}"
+                            else "Firebase Cloud Messaging (Push): Active • Channel: ${NotificationHelper.CHANNEL_ID}"
+                        } else {
+                            if (language == AppLanguage.HI) "केवल लोकल अलर्ट सक्रिय (google-services.json नहीं है)"
+                            else "Local alerts active (google-services.json absent)"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsEnabled) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    NotificationHelper.openAppNotificationSettings(context)
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("enable_notifications_button")
+                        ) {
+                            Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (notificationsEnabled) {
+                                    if (language == AppLanguage.HI) "अलर्ट सेटिंग्स" else "Alert Settings"
+                                } else {
+                                    if (language == AppLanguage.HI) "अलर्ट चालू करें" else "Enable Alerts"
+                                },
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { NotificationHelper.openAppInfoSettings(context) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("open_app_info_button")
+                        ) {
+                            Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (language == AppLanguage.HI) "App Info खोलें" else "Open App Info",
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = {
+                            val sent = NotificationHelper.showAlertNotification(
+                                context = context,
+                                title = "Aravalli XSale",
+                                message = if (language == AppLanguage.HI)
+                                    "बिलिंग, रिपोर्ट और एस्टीमेट नोटिफिकेशन सही से काम कर रहे हैं।"
+                                else
+                                    "Billing, report and estimate notifications are working properly."
+                            )
+                            if (!sent) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    NotificationHelper.openAppInfoSettings(context)
+                                }
+                            } else {
+                                viewModel.emitMessage(
+                                    if (language == AppLanguage.HI) "टेस्ट अलर्ट भेजा गया"
+                                    else "Test alert sent"
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("test_notification_button")
+                    ) {
+                        Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (language == AppLanguage.HI) "टेस्ट अलर्ट भेजें" else "Send Test Alert")
                     }
                 }
             }
