@@ -33,11 +33,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.AppRoutes
 import com.example.R
 import com.example.auth.signOutFromGoogle
 import com.example.data.repository.UserRole
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
+import com.example.notifications.AlertCategory
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.OwnerPinDialog
 import com.example.ui.theme.*
@@ -124,6 +126,12 @@ fun BackupAndSettingsScreen(
                     viewModel.emitMessage(
                         if (language == AppLanguage.HI) "लोकल बैकअप फ़ाइल सेव हो गई"
                         else "Local backup file exported successfully"
+                    )
+                    NotificationHelper.notifyCatalogOrApkUpdate(
+                        context = context,
+                        title = "Backup Ready for Update",
+                        message = "Local JSON backup saved. Safe to update or install a new APK build.",
+                        targetRoute = AppRoutes.BACKUP
                     )
                 }.onFailure {
                     viewModel.emitMessage("Export failed: ${it.localizedMessage}")
@@ -416,9 +424,10 @@ fun BackupAndSettingsScreen(
                                 context = context,
                                 title = "Aravalli XSale",
                                 message = if (language == AppLanguage.HI)
-                                    "बिलिंग, रिपोर्ट और एस्टीमेट नोटिफिकेशन सही से काम कर रहे हैं।"
+                                    "बिलिंग, उधार, स्टाफ हिसाब, माप, सिंक और अपडेट नोटिफिकेशन चालू हैं।"
                                 else
-                                    "Billing, report and estimate notifications are working properly."
+                                    "Udhar, PDF, staff/carpenter, measurements, sync & update alerts are active.",
+                                targetRoute = AppRoutes.DASHBOARD
                             )
                             if (!sent) {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -441,6 +450,85 @@ fun BackupAndSettingsScreen(
                         Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(if (language == AppLanguage.HI) "टेस्ट अलर्ट भेजें" else "Send Test Alert")
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                    Text(
+                        text = if (language == AppLanguage.HI) "वर्कफ़्लो अलर्ट प्रकार" else "Workflow Alert Categories",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    val categories = remember(language) {
+                        listOf(
+                            AlertCategory.UDHAR_PAYMENT to if (language == AppLanguage.HI) "उधार और पेमेंट रिमाइंडर" else "Udhar & payment reminders",
+                            AlertCategory.PDF_WHATSAPP to if (language == AppLanguage.HI) "PDF बिल और WhatsApp शेयर" else "PDF bill & WhatsApp share",
+                            AlertCategory.STAFF_CARPENTER to if (language == AppLanguage.HI) "स्टाफ और कारपेंटर हिसाब" else "Staff & carpenter hisab",
+                            AlertCategory.MEASUREMENT_FOLLOWUP to if (language == AppLanguage.HI) "साइट माप और कोटेशन फ़ॉलो-अप" else "Site measurement & quotations",
+                            AlertCategory.CLOUD_SYNC to if (language == AppLanguage.HI) "क्लाउड सिंक (सफल/त्रुटि)" else "Room & Firestore sync status",
+                            AlertCategory.CATALOG_APK to if (language == AppLanguage.HI) "कैटलॉग और APK अपडेट" else "Catalog & APK build reminders"
+                        )
+                    }
+
+                    categories.forEach { (category, label) ->
+                        var checked by remember(category) {
+                            mutableStateOf(NotificationHelper.isCategoryEnabled(context, category))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = checked,
+                                onCheckedChange = { enabled ->
+                                    checked = enabled
+                                    NotificationHelper.setCategoryEnabled(context, category, enabled)
+                                },
+                                modifier = Modifier.testTag("switch_${category.prefKey}")
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val sent = NotificationHelper.notifyCatalogOrApkUpdate(
+                                context = context,
+                                title = "APK Build & Backup Reminder",
+                                message = if (language == AppLanguage.HI)
+                                    "नया APK इंस्टॉल करने से पहले लोकल JSON बैकअप सेव कर लें।"
+                                else
+                                    "Export a local JSON backup before installing a new GitHub APK build.",
+                                targetRoute = AppRoutes.BACKUP
+                            )
+                            if (sent) {
+                                viewModel.emitMessage(
+                                    if (language == AppLanguage.HI) "APK बैकअप रिमाइंडर भेजा गया"
+                                    else "APK backup reminder sent"
+                                )
+                            } else {
+                                viewModel.emitMessage(
+                                    if (language == AppLanguage.HI) "नोटिफिकेशन अनुमति चालू करें"
+                                    else "Enable notifications permission first"
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("apk_update_reminder_button")
+                    ) {
+                        Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (language == AppLanguage.HI) "APK अपडेट रिमाइंडर" else "Send APK Update Reminder")
                     }
                 }
             }

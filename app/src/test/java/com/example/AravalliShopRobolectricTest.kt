@@ -559,21 +559,39 @@ class AravalliShopRobolectricTest {
     }
 
     @Test
-    fun `notification helper creates alert channel and persists token and prompt flags`() {
-        com.example.notifications.NotificationHelper.createNotificationChannel(context)
+    fun `notification helper creates alert channel persists token routes and category toggles`() {
+        val helper = com.example.notifications.NotificationHelper
+        helper.createNotificationChannel(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-        val channel = manager.getNotificationChannel(com.example.notifications.NotificationHelper.CHANNEL_ID)
+        val channel = manager.getNotificationChannel(helper.CHANNEL_ID)
         assertNotNull("Expected aravalli_xsale_alerts notification channel", channel)
-        assertEquals(com.example.notifications.NotificationHelper.CHANNEL_NAME, channel.name.toString())
+        assertEquals(helper.CHANNEL_NAME, channel.name.toString())
         assertEquals(android.app.NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
 
-        assertFalse(com.example.notifications.NotificationHelper.hasPromptedAtStartup(context))
-        com.example.notifications.NotificationHelper.markPromptedAtStartup(context)
-        assertTrue(com.example.notifications.NotificationHelper.hasPromptedAtStartup(context))
+        assertFalse(helper.hasPromptedAtStartup(context))
+        helper.markPromptedAtStartup(context)
+        assertTrue(helper.hasPromptedAtStartup(context))
 
-        assertNull(com.example.notifications.NotificationHelper.getSavedFcmToken(context))
-        com.example.notifications.NotificationHelper.saveFcmToken(context, "fcm_token_test_123")
-        assertEquals("fcm_token_test_123", com.example.notifications.NotificationHelper.getSavedFcmToken(context))
+        assertNull(helper.getSavedFcmToken(context))
+        helper.saveFcmToken(context, "fcm_token_test_123")
+        assertEquals("fcm_token_test_123", helper.getSavedFcmToken(context))
+
+        // Verify tap-to-open deep-link intent round-trip
+        val intent = helper.buildLaunchIntent(context, AppRoutes.KHATA)
+        assertEquals(AppRoutes.KHATA, helper.extractTargetRoute(intent))
+        assertNull(helper.extractTargetRoute(helper.buildLaunchIntent(context, null)))
+
+        // Verify all 6 workflow AlertCategory toggles default to true and persist changes
+        com.example.notifications.AlertCategory.entries.forEach { cat ->
+            assertTrue("Expected ${cat.name} enabled by default", helper.isCategoryEnabled(context, cat))
+        }
+        helper.setCategoryEnabled(context, com.example.notifications.AlertCategory.CLOUD_SYNC, false)
+        assertFalse(helper.isCategoryEnabled(context, com.example.notifications.AlertCategory.CLOUD_SYNC))
+        assertFalse(
+            helper.notifySyncStatus(context, isSuccess = true, detail = "Synced", forceNotify = true)
+        )
+        helper.setCategoryEnabled(context, com.example.notifications.AlertCategory.CLOUD_SYNC, true)
+        assertTrue(helper.isCategoryEnabled(context, com.example.notifications.AlertCategory.CLOUD_SYNC))
     }
 
     @Test

@@ -28,6 +28,7 @@ import com.example.data.local.CustomerEntity
 import com.example.data.local.PaymentEntity
 import com.example.data.repository.UserRole
 import com.example.localization.LocalAppStrings
+import com.example.notifications.NotificationHelper
 import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.theme.*
@@ -230,6 +231,11 @@ fun CustomersAndKhataScreen(
                                             }
                                             OutlinedButton(
                                                 onClick = {
+                                                    NotificationHelper.notifyUdharReminder(
+                                                        context = context,
+                                                        title = "Payment Reminder Sent",
+                                                        message = "${summary.customer.name}: pending balance ${formatRupees(summary.netUdhar)}."
+                                                    )
                                                     shareTextMessage(
                                                         context,
                                                         "Payment Reminder - ${summary.customer.name}",

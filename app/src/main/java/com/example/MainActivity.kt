@@ -2,6 +2,7 @@ package com.example
 
 import android.Manifest
 import android.app.Application
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -79,22 +80,39 @@ private data class TopLevelNavItem(
 )
 
 class MainActivity : ComponentActivity() {
+    private var pendingTargetRoute by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase calls
         configureAppCheck(this, intent)
         NotificationHelper.createNotificationChannel(this)
+        pendingTargetRoute = NotificationHelper.extractTargetRoute(intent)
         enableEdgeToEdge()
         setContent {
             AravalliXSaleTheme {
-                AravalliXSaleRoot()
+                AravalliXSaleRoot(
+                    pendingRoute = pendingTargetRoute,
+                    onRouteConsumed = { pendingTargetRoute = null }
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        NotificationHelper.extractTargetRoute(intent)?.let { route ->
+            pendingTargetRoute = route
         }
     }
 }
 
 @Composable
-fun AravalliXSaleRoot() {
+fun AravalliXSaleRoot(
+    pendingRoute: String? = null,
+    onRouteConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val app = context.applicationContext as Application
     val isFirebaseAvailable = remember(context) {
@@ -138,7 +156,9 @@ fun AravalliXSaleRoot() {
             )
             AuthenticatedShopShell(
                 viewModel = viewModel,
-                onSignedOut = {}
+                onSignedOut = {},
+                pendingRoute = pendingRoute,
+                onRouteConsumed = onRouteConsumed
             )
         }
         return
@@ -188,7 +208,9 @@ fun AravalliXSaleRoot() {
             )
             AuthenticatedShopShell(
                 viewModel = viewModel,
-                onSignedOut = { currentUser = null }
+                onSignedOut = { currentUser = null },
+                pendingRoute = pendingRoute,
+                onRouteConsumed = onRouteConsumed
             )
         }
     }
@@ -198,7 +220,9 @@ fun AravalliXSaleRoot() {
 @Composable
 private fun AuthenticatedShopShell(
     viewModel: ShopViewModel,
-    onSignedOut: () -> Unit
+    onSignedOut: () -> Unit,
+    pendingRoute: String? = null,
+    onRouteConsumed: () -> Unit = {}
 ) {
     val language by viewModel.language.collectAsStateWithLifecycle()
     val strings = remember(language) { stringsFor(language) }
@@ -261,6 +285,35 @@ private fun AuthenticatedShopShell(
             navController.navigate(route) {
                 launchSingleTop = true
             }
+        }
+    }
+
+    val validRoutes = remember {
+        setOf(
+            AppRoutes.DASHBOARD,
+            AppRoutes.SALES,
+            AppRoutes.KHATA,
+            AppRoutes.CATALOG,
+            AppRoutes.MORE,
+            AppRoutes.REPORTS,
+            AppRoutes.EXPENSES,
+            AppRoutes.STAFF,
+            AppRoutes.CARPENTER,
+            AppRoutes.MEASUREMENTS,
+            AppRoutes.MEASUREMENTS_BALCONY,
+            AppRoutes.ALUMINIUM_DOMAL,
+            AppRoutes.ESTIMATES,
+            AppRoutes.BACKUP,
+            AppRoutes.AI_ASSISTANT
+        )
+    }
+
+    LaunchedEffect(pendingRoute) {
+        if (!pendingRoute.isNullOrBlank()) {
+            if (pendingRoute in validRoutes) {
+                navigateTo(pendingRoute)
+            }
+            onRouteConsumed()
         }
     }
 

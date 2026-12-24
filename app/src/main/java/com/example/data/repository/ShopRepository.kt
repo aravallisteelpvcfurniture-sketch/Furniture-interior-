@@ -26,6 +26,8 @@ class ShopRepository(
     private val langKey = stringPreferencesKey("app_language")
     private val roleKey = stringPreferencesKey("active_role")
 
+    val appContext: Context get() = context.applicationContext
+
     val syncStatus: StateFlow<SyncStatusUi>? get() = syncManager?.syncStatus
 
     val languageFlow: Flow<AppLanguage> = context.shopPrefs.data.map { prefs ->
