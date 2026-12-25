@@ -1,10 +1,16 @@
 package com.example
 
+import android.Manifest
 import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -41,6 +47,7 @@ import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.menuStringsFor
 import com.example.localization.stringsFor
+import com.example.reminders.ReminderNotificationHelper
 import com.example.ui.components.AluminiumDomalCuttingDialog
 import com.example.ui.components.AravalliBrandHeader
 import com.example.ui.components.ReminderBellBadgeButton
@@ -79,19 +86,39 @@ private data class TopLevelNavItem(
 )
 
 class MainActivity : ComponentActivity() {
+    private val pendingNotificationRoute = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase calls
         configureAppCheck(this, intent)
+        // Create dedicated business reminders notification channel safely on startup
+        ReminderNotificationHelper.ensureChannel(this)
+        pendingNotificationRoute.value = ReminderNotificationHelper.extractTargetRoute(intent)
         enableEdgeToEdge()
         setContent {
-            AravalliXSaleRoot()
+            val targetRoute by pendingNotificationRoute
+            AravalliXSaleRoot(
+                pendingNotificationRoute = targetRoute,
+                onNotificationRouteHandled = { pendingNotificationRoute.value = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ReminderNotificationHelper.extractTargetRoute(intent)?.let { route ->
+            pendingNotificationRoute.value = route
         }
     }
 }
 
 @Composable
-fun AravalliXSaleRoot() {
+fun AravalliXSaleRoot(
+    pendingNotificationRoute: String? = null,
+    onNotificationRouteHandled: () -> Unit = {}
+) {
     val context = LocalContext.current
     val app = context.applicationContext as Application
     val isFirebaseAvailable = remember(context) {
@@ -125,6 +152,8 @@ fun AravalliXSaleRoot() {
             AravalliXSaleTheme(darkTheme = isDarkMode) {
                 AuthenticatedShopShell(
                     viewModel = viewModel,
+                    pendingNotificationRoute = pendingNotificationRoute,
+                    onNotificationRouteHandled = onNotificationRouteHandled,
                     onSignedOut = {}
                 )
             }
@@ -184,6 +213,8 @@ fun AravalliXSaleRoot() {
             AravalliXSaleTheme(darkTheme = isDarkMode) {
                 AuthenticatedShopShell(
                     viewModel = viewModel,
+                    pendingNotificationRoute = pendingNotificationRoute,
+                    onNotificationRouteHandled = onNotificationRouteHandled,
                     onSignedOut = { currentUser = null }
                 )
             }
@@ -195,17 +226,41 @@ fun AravalliXSaleRoot() {
 @Composable
 private fun AuthenticatedShopShell(
     viewModel: ShopViewModel,
+    pendingNotificationRoute: String?,
+    onNotificationRouteHandled: () -> Unit,
     onSignedOut: () -> Unit
 ) {
+    val context = LocalContext.current
     val language by viewModel.language.collectAsStateWithLifecycle()
     val strings = remember(language) { stringsFor(language) }
     val menuStrings = remember(language) { menuStringsFor(language) }
     val dueReminders by viewModel.dueReminders.collectAsStateWithLifecycle()
+    val unreadReminderCount by viewModel.unreadReminderCount.collectAsStateWithLifecycle()
     val bannerVisible by viewModel.reminderBannerVisible.collectAsStateWithLifecycle()
     val doneIds by viewModel.reminderDoneIds.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var showReminderSheet by remember { mutableStateOf(false) }
+
+    // Polite one-time in-app explanation before prompting for POST_NOTIFICATIONS on Android 13+
+    val notifPrefs = remember(context) {
+        context.getSharedPreferences("aravalli_notif_prefs", Context.MODE_PRIVATE)
+    }
+    var showNotifRationaleDialog by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !ReminderNotificationHelper.hasPostNotificationPermission(context) &&
+                !notifPrefs.getBoolean("rationale_dismissed", false)
+        )
+    }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            viewModel.syncStatusBarRemindersNow()
+        }
+    }
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -216,11 +271,12 @@ private fun AuthenticatedShopShell(
         }
     }
 
-    // Re-evaluate silent in-app reminders cleanly on resume (no spam; respects active hours & interval)
+    // Re-evaluate reminders cleanly on resume and sync business status-bar badge count
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.evaluateSilentReminders(forcePreview = false)
+                viewModel.syncStatusBarRemindersNow()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -276,6 +332,13 @@ private fun AuthenticatedShopShell(
             navController.navigate(route) {
                 launchSingleTop = true
             }
+        }
+    }
+
+    LaunchedEffect(pendingNotificationRoute) {
+        if (!pendingNotificationRoute.isNullOrBlank()) {
+            navigateTo(pendingNotificationRoute)
+            onNotificationRouteHandled()
         }
     }
 
@@ -338,7 +401,7 @@ private fun AuthenticatedShopShell(
                                 },
                                 actions = {
                                     ReminderBellBadgeButton(
-                                        dueCount = dueReminders.size,
+                                        dueCount = unreadReminderCount,
                                         onClick = { showReminderSheet = true }
                                     )
                                 },
@@ -488,6 +551,50 @@ private fun AuthenticatedShopShell(
                 viewModel.clearDoneReminders()
             },
             onDismiss = { showReminderSheet = false }
+        )
+    }
+
+    if (showNotifRationaleDialog && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        AlertDialog(
+            onDismissRequest = {
+                notifPrefs.edit().putBoolean("rationale_dismissed", true).apply()
+                showNotifRationaleDialog = false
+            },
+            icon = {
+                Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            },
+            title = {
+                Text(menuStrings.rationaleDialogTitle, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    menuStrings.statusBarPermissionExplanation,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        notifPrefs.edit().putBoolean("rationale_dismissed", true).apply()
+                        showNotifRationaleDialog = false
+                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    },
+                    modifier = Modifier.testTag("rationale_allow_button")
+                ) {
+                    Text(menuStrings.allowRemindersBtn)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        notifPrefs.edit().putBoolean("rationale_dismissed", true).apply()
+                        showNotifRationaleDialog = false
+                    },
+                    modifier = Modifier.testTag("rationale_not_now_button")
+                ) {
+                    Text(menuStrings.notNowBtn)
+                }
+            }
         )
     }
 }

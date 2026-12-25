@@ -33,8 +33,8 @@ import com.example.R
 import com.example.localization.MenuSettingsStrings
 import com.example.reminders.ReminderCategory
 import com.example.reminders.SilentReminderItem
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.GoldAccentLight
+import com.example.reminders.SilentReminderManager
+import com.example.ui.theme.UdharRed
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -130,30 +130,62 @@ private fun decodeSampledBitmap(path: String, reqSize: Int): Bitmap? {
     }.getOrNull()
 }
 
+/**
+ * Red numeric badge for business reminder counts (due udhar + pending site measurements).
+ * Hidden when count == 0; exact number for 1..99; capped at "99+" only when >= 100.
+ */
+@Composable
+fun RedNumericBadge(
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    val label = SilentReminderManager.badgeCountLabel(count) ?: return
+    Surface(
+        modifier = modifier.testTag("red_numeric_badge"),
+        shape = RoundedCornerShape(999.dp),
+        color = UdharRed
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 fun ReminderBellBadgeButton(
     dueCount: Int,
     onClick: () -> Unit
 ) {
+    val badgeLabel = SilentReminderManager.badgeCountLabel(dueCount)
     IconButton(
         onClick = onClick,
         modifier = Modifier.testTag("top_bar_reminder_bell")
     ) {
         BadgedBox(
             badge = {
-                if (dueCount > 0) {
+                if (badgeLabel != null) {
                     Badge(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                        containerColor = UdharRed,
+                        contentColor = Color.White,
+                        modifier = Modifier.testTag("top_bar_reminder_badge")
                     ) {
-                        Text(if (dueCount > 9) "9+" else "$dueCount")
+                        Text(
+                            text = badgeLabel,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
                     }
                 }
             }
         ) {
             Icon(
                 imageVector = if (dueCount > 0) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
-                contentDescription = "Silent In-App Reminders"
+                contentDescription = "Business Reminders"
             )
         }
     }

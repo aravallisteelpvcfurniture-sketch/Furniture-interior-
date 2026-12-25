@@ -615,6 +615,68 @@ class AravalliShopRobolectricTest {
     }
 
     @Test
+    fun `status bar reminders channel strict badge count 99 plus cap and full message work accurately`() {
+        val helper = com.example.reminders.ReminderNotificationHelper
+        val mgr = com.example.reminders.SilentReminderManager
+
+        // 1. Dedicated channel exists with badge enabled
+        helper.ensureChannel(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val channel = nm.getNotificationChannel(helper.CHANNEL_ID)
+        assertNotNull("Expected aravalli_reminders notification channel", channel)
+        assertEquals("aravalli_reminders", channel!!.id)
+        assertTrue("Expected launcher badge enabled on channel", channel.canShowBadge())
+
+        // 2. Badge formatting: hidden at 0, exact 1..99, capped at 99+ only when >= 100
+        assertNull(mgr.badgeCountLabel(0))
+        assertNull(mgr.badgeCountLabel(-3))
+        assertEquals("1", mgr.badgeCountLabel(1))
+        assertEquals("99", mgr.badgeCountLabel(99))
+        assertEquals("99+", mgr.badgeCountLabel(100))
+        assertEquals("99+", mgr.badgeCountLabel(250))
+
+        // 3. Strict unread business count excludes unshared PDFs and sync errors
+        val settings = com.example.reminders.ReminderSettings(enabled = true)
+        val cust = CustomerEntity(id = "c_due_1", userId = testUid, name = "Harshadbhai Patel", address = "Modasa")
+        val balances = listOf(com.example.viewmodel.CustomerBalanceSummary(cust, 15000.0, 2500.0, 0.0, 12500.0))
+        val msr = MeasurementEntity(
+            id = "m_due_1",
+            userId = testUid,
+            category = "ALUMINIUM_GLASS_BALCONY",
+            customerName = "Ketanbhai Shah",
+            materialSpec = "Domal Window & 12mm Toughened Glass",
+            siteLocation = "Shyam Arcade, Modasa",
+            totalAmount = 24000.0
+        )
+        val sale = SaleEntity(id = "s_unshared", userId = testUid, invoiceNumber = "AX-901", customerName = "Dineshbhai", totalAmount = 4500.0)
+        val syncErr = com.example.data.remote.SyncStatusUi(isOnline = false, isCloudEnabled = true, lastError = "Firebase App Check token is invalid")
+
+        val allItems = mgr.buildDueReminders(settings, balances, listOf(msr), listOf(sale), emptySet(), syncErr, emptySet())
+        assertEquals(4, allItems.size)
+        // Badge count MUST strictly equal 2 (1 due udhar + 1 pending site measurement)
+        assertEquals(2, mgr.countUnreadBusinessReminders(allItems))
+
+        // 4. Full-text BigTextStyle messages include customer name, amount, work type, and due date without "..." truncation
+        val udharItem = allItems.first { it.category == com.example.reminders.ReminderCategory.UDHAR_DUE }
+        assertTrue(udharItem.fullMessage.contains("Harshadbhai Patel"))
+        assertTrue(udharItem.fullMessage.contains("12,500"))
+        assertTrue(udharItem.fullMessage.contains("Work Type:"))
+        assertTrue(udharItem.fullMessage.contains("Due Date:"))
+        assertFalse(udharItem.fullMessage.contains("..."))
+
+        val msrItem = allItems.first { it.category == com.example.reminders.ReminderCategory.PENDING_MEASUREMENTS }
+        assertTrue(msrItem.fullMessage.contains("Ketanbhai Shah"))
+        assertTrue(msrItem.fullMessage.contains("24,000"))
+        assertTrue(msrItem.fullMessage.contains("Domal Window & 12mm Toughened Glass"))
+        assertTrue(msrItem.fullMessage.contains("Due Date:"))
+        assertFalse(msrItem.fullMessage.contains("..."))
+
+        // 5. Launch intent round-trips target route cleanly
+        val intent = helper.buildLaunchIntent(context, AppRoutes.KHATA)
+        assertEquals(AppRoutes.KHATA, helper.extractTargetRoute(intent))
+    }
+
+    @Test
     fun `MainActivity launches cleanly without crashing`() {
         val controller = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup()
         assertNotNull(controller.get())

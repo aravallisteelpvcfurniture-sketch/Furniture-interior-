@@ -358,6 +358,13 @@ fun AiAssistantScreen(
                 }
                 is AiUiState.Error -> {
                     item(key = "ai_error") {
+                        val isAppCheckOrOffline = remember(state.message) {
+                            state.message.contains("App Check", ignoreCase = true) ||
+                                state.message.contains("Template-Only", ignoreCase = true) ||
+                                state.message.contains("token", ignoreCase = true) ||
+                                state.message.contains("offline", ignoreCase = true) ||
+                                state.message.contains("network", ignoreCase = true)
+                        }
                         Card(
                             modifier = Modifier.fillMaxWidth().testTag("ai_error_card"),
                             shape = RoundedCornerShape(14.dp),
@@ -376,13 +383,30 @@ fun AiAssistantScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
+                                if (isAppCheckOrOffline) {
+                                    Text(
+                                        text = when (language) {
+                                            AppLanguage.HI -> "ऑफलाइन सुरक्षित: Room डेटाबेस, PDF बिल, व्हाट्सएप शेयर, कारपेंटर/स्टाफ हिसाब और सभी एस्टीमेटर बिना AI के भी 100% चालू हैं।"
+                                            AppLanguage.GU -> "ઓફલાઇન સુરક્ષિત: Room ડેટાબેઝ, PDF બિલ, WhatsApp શેર, કાર્પેન્ટર/સ્ટાફ હિસાબ અને બધા એસ્ટિમેટર AI વગર પણ 100% ચાલુ છે."
+                                            AppLanguage.EN -> "Room offline fallback active: billing, PDFs, WhatsApp share, staff/carpenter hisab, and all estimators keep working normally."
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                                    )
+                                }
                                 FilledTonalButton(
                                     onClick = { aiViewModel.retryLastRequest() },
                                     modifier = Modifier.align(Alignment.End).testTag("ai_retry_button")
                                 ) {
                                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (language == AppLanguage.HI) "पुनः प्रयास करें" else "Retry")
+                                    Text(
+                                        when (language) {
+                                            AppLanguage.HI -> "पुनः प्रयास करें"
+                                            AppLanguage.GU -> "ફરી પ્રયાસ કરો"
+                                            AppLanguage.EN -> "Retry"
+                                        }
+                                    )
                                 }
                             }
                         }

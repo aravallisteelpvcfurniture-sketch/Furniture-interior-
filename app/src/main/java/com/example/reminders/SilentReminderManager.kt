@@ -6,6 +6,7 @@ import com.example.AppRoutes
 import com.example.data.local.MeasurementEntity
 import com.example.data.local.SaleEntity
 import com.example.data.remote.SyncStatusUi
+import com.example.util.formatDate
 import com.example.util.formatRupees
 import com.example.viewmodel.CustomerBalanceSummary
 import java.io.File
@@ -58,18 +59,65 @@ data class SilentReminderItem(
     val category: ReminderCategory,
     val title: String,
     val subtitle: String,
-    val targetRoute: String
+    val targetRoute: String,
+    val fullMessage: String = ""
 )
 
 /**
- * Pure in-app silent reminder scheduler & business logo storage helper.
- * Uses ZERO NotificationChannel, NotificationManager, or POST_NOTIFICATIONS APIs.
+ * Reminder scheduler, unread business badge counter, and business logo storage helper.
+ *
+ * Status-bar notifications & badge counts include STRICTLY:
+ * - Due Udhar / payment items (UDHAR_DUE)
+ * - Pending site measurements (PENDING_MEASUREMENTS)
+ *
+ * Unshared PDF bills, sync errors, and raw Firebase AI / App Check errors are NEVER
+ * counted in unreadReminderCount or sent to status-bar notifications.
  */
 object SilentReminderManager {
 
     private const val PREFS_NAME = "aravalli_silent_reminders"
     private const val KEY_SHARED_PDF_SALE_IDS = "shared_pdf_sale_ids"
     private const val CUSTOM_LOGO_FILENAME = "custom_business_logo.jpg"
+
+    /**
+     * Formats numeric badge count: hidden (null) when <= 0, exact number for 1..99, "99+" for >= 100.
+     */
+    fun badgeCountLabel(count: Int): String? = when {
+        count <= 0 -> null
+        count >= 100 -> "99+"
+        else -> count.toString()
+    }
+
+    /**
+     * Counts strictly active/un-dismissed due udhar and pending site measurement items.
+     */
+    fun countUnreadBusinessReminders(items: List<SilentReminderItem>): Int =
+        items.count {
+            it.category == ReminderCategory.UDHAR_DUE ||
+                it.category == ReminderCategory.PENDING_MEASUREMENTS
+        }
+
+    fun buildFullReminderMessage(
+        customerName: String,
+        amountText: String,
+        workType: String,
+        dueDateLabel: String,
+        extraDetail: String = ""
+    ): String {
+        return buildString {
+            append("Customer: ").append(customerName.ifBlank { "Customer" })
+            append('\n')
+            append("Amount: ").append(amountText)
+            append('\n')
+            append("Work Type: ").append(workType)
+            append('\n')
+            append("Due Date: ").append(dueDateLabel)
+            if (extraDetail.isNotBlank()) {
+                append('\n')
+                append(extraDetail)
+            }
+        }
+    }
 
     fun currentMinutesOfDay(timeMillis: Long = System.currentTimeMillis()): Int {
         val cal = Calendar.getInstance().apply { timeInMillis = timeMillis }
@@ -127,21 +175,34 @@ object SilentReminderManager {
         if (!settings.enabled) return emptyList()
         val items = mutableListOf<SilentReminderItem>()
 
-        // 1. Udhar / Payment due
+        // 1. Udhar / Payment due (one item per pending customer for accurate badge count & full text)
         if (settings.udharDueEnabled) {
             val pending = balances.filter { it.netUdhar > 0.0 }.sortedByDescending { it.netUdhar }
-            if (pending.isNotEmpty()) {
-                val top = pending.first()
-                val id = "rem_udhar_${pending.size}_${top.customer.id}"
+            pending.forEach { entry ->
+                val id = "rem_udhar_${entry.customer.id}"
                 if (id !in doneIds) {
-                    val total = pending.sumOf { it.netUdhar }
+                    val amountText = formatRupees(entry.netUdhar)
+                    val dueDateLabel = if (entry.customer.updatedAtMillis > 0L) {
+                        formatDate(entry.customer.updatedAtMillis)
+                    } else {
+                        "Due Now"
+                    }
+                    val locationNote = entry.customer.address.takeIf { it.isNotBlank() }?.let { "Address: $it" } ?: ""
+                    val fullMsg = buildFullReminderMessage(
+                        customerName = entry.customer.name,
+                        amountText = "$amountText due",
+                        workType = "Udhar / Khata Payment",
+                        dueDateLabel = dueDateLabel,
+                        extraDetail = locationNote
+                    )
                     items.add(
                         SilentReminderItem(
                             id = id,
                             category = ReminderCategory.UDHAR_DUE,
-                            title = "${pending.size} Udhar Due (${formatRupees(total)})",
-                            subtitle = "Top: ${top.customer.name} • ${formatRupees(top.netUdhar)}",
-                            targetRoute = AppRoutes.KHATA
+                            title = "Udhar Due: ${entry.customer.name} ($amountText)",
+                            subtitle = "Due $dueDateLabel • Tap to open Khata",
+                            targetRoute = AppRoutes.KHATA,
+                            fullMessage = fullMsg
                         )
                     )
                 }
@@ -150,19 +211,31 @@ object SilentReminderManager {
 
         // 2. Pending site measurements (SS 304/202 railing, 12mm toughened glass, Domal windows, Realplast/RAMA PVC)
         if (settings.pendingMeasurementsEnabled) {
-            measurements.take(5).forEach { m ->
+            measurements.forEach { m ->
                 val id = "rem_msr_${m.id}"
                 if (id !in doneIds) {
                     val isAlum = m.category.contains("ALUMINIUM", ignoreCase = true)
                     val route = if (isAlum) AppRoutes.MEASUREMENTS_BALCONY else AppRoutes.MEASUREMENTS
-                    val tag = if (isAlum) "Domal / 12mm Glass" else "SS 304/202 Railing / PVC"
+                    val workType = m.materialSpec.takeIf { it.isNotBlank() }
+                        ?: if (isAlum) "Domal Window / 12mm Toughened Glass" else "SS 304/202 Railing / Realplast PVC"
+                    val amountText = formatRupees(m.totalAmount)
+                    val dueDateLabel = if (m.dateMillis > 0L) formatDate(m.dateMillis) else "Pending Visit"
+                    val siteNote = m.siteLocation.ifBlank { "Modasa" }
+                    val fullMsg = buildFullReminderMessage(
+                        customerName = m.customerName.ifBlank { "Site" },
+                        amountText = amountText,
+                        workType = workType,
+                        dueDateLabel = dueDateLabel,
+                        extraDetail = "Site: $siteNote"
+                    )
                     items.add(
                         SilentReminderItem(
                             id = id,
                             category = ReminderCategory.PENDING_MEASUREMENTS,
-                            title = "${m.customerName.ifBlank { "Site" }} • $tag",
-                            subtitle = "${m.siteLocation.ifBlank { "Modasa" }} • ${formatRupees(m.totalAmount)}",
-                            targetRoute = route
+                            title = "${m.customerName.ifBlank { "Site" }} • $workType",
+                            subtitle = "$siteNote • $amountText • $dueDateLabel",
+                            targetRoute = route,
+                            fullMessage = fullMsg
                         )
                     )
                 }

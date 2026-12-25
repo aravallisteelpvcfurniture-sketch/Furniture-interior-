@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,15 +27,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.auth.signOutFromGoogle
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.menuStringsFor
 import com.example.reminders.BusinessProfile
+import com.example.reminders.ReminderNotificationHelper
 import com.example.reminders.ReminderSettings
 import com.example.reminders.SilentReminderManager
 import com.example.ui.components.BusinessLogoAvatar
+import com.example.ui.components.RedNumericBadge
 import com.example.ui.theme.ExpenseAmber
 import com.example.ui.theme.SyncOnlineTeal
 import com.example.util.formatDateTime
@@ -59,8 +66,36 @@ fun BackupAndSettingsScreen(
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val profile by viewModel.businessProfile.collectAsStateWithLifecycle()
     val remSettings by viewModel.reminderSettings.collectAsStateWithLifecycle()
-    val dueReminders by viewModel.dueReminders.collectAsStateWithLifecycle()
+    val unreadReminderCount by viewModel.unreadReminderCount.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var notificationsAllowed by remember(context) {
+        mutableStateOf(ReminderNotificationHelper.areNotificationsEnabled(context))
+    }
+    var permissionDeniedOnce by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsAllowed = granted && ReminderNotificationHelper.areNotificationsEnabled(context)
+        if (granted) {
+            permissionDeniedOnce = false
+            viewModel.syncStatusBarRemindersNow()
+        } else {
+            permissionDeniedOnce = true
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsAllowed = ReminderNotificationHelper.areNotificationsEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val currentUser = remember(context) {
         if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth.currentUser else null
@@ -320,7 +355,7 @@ fun BackupAndSettingsScreen(
             }
         }
 
-        // 3. All-Day Silent In-App Reminder Scheduler (NO POST_NOTIFICATIONS / NO System Tray)
+        // 3. Business Reminders & Status-Bar Full-Text Alerts (Strict: Udhar & Site Measurements only)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth().testTag("silent_reminders_card"),
@@ -336,7 +371,11 @@ fun BackupAndSettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Filled.NotificationsPaused, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            if (notificationsAllowed) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsPaused,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(ms.silentRemindersTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
@@ -345,18 +384,115 @@ fun BackupAndSettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (dueReminders.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
+                        if (unreadReminderCount > 0) {
+                            RedNumericBadge(
+                                count = unreadReminderCount,
+                                modifier = Modifier.testTag("settings_reminders_red_badge")
+                            )
+                        }
+                    }
+
+                    // Status-bar BigTextStyle permission card with clear in-app explanation
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (notificationsAllowed) {
+                            SyncOnlineTeal.copy(alpha = 0.08f)
+                        } else {
+                            ExpenseAmber.copy(alpha = 0.10f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (notificationsAllowed) SyncOnlineTeal.copy(alpha = 0.35f) else ExpenseAmber.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("status_bar_permission_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    "${dueReminders.size}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                Icon(
+                                    if (notificationsAllowed) Icons.Filled.CheckCircle else Icons.Filled.Info,
+                                    contentDescription = null,
+                                    tint = if (notificationsAllowed) SyncOnlineTeal else ExpenseAmber,
+                                    modifier = Modifier.size(18.dp)
                                 )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        ms.statusBarSectionTitle,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        if (notificationsAllowed) ms.statusBarEnabledLabel else ms.statusBarDisabledLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Text(
+                                ms.statusBarPermissionExplanation,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                ms.businessBadgeHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (!notificationsAllowed) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !ReminderNotificationHelper.hasPostNotificationPermission(context)) {
+                                        Button(
+                                            onClick = {
+                                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            },
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("allow_notifications_button")
+                                        ) {
+                                            Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(ms.allowRemindersBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    if (permissionDeniedOnce || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || ReminderNotificationHelper.hasPostNotificationPermission(context)) {
+                                        OutlinedButton(
+                                            onClick = { ReminderNotificationHelper.openAppInfoSettings(context) },
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("open_app_info_button")
+                                        ) {
+                                            Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(ms.openAppInfoBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = { viewModel.sendTestFullTextReminder() },
+                                        enabled = remSettings.enabled,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("send_test_reminder_button")
+                                    ) {
+                                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(ms.sendTestReminderBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { ReminderNotificationHelper.openAppInfoSettings(context) },
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("open_app_info_button")
+                                    ) {
+                                        Icon(Icons.Filled.Settings, contentDescription = ms.openAppInfoBtn, modifier = Modifier.size(16.dp))
+                                    }
+                                }
                             }
                         }
                     }

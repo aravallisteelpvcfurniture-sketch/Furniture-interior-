@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.localization.LocalAppStrings
+import com.example.ui.components.RedNumericBadge
 import com.example.ui.theme.*
 import com.example.viewmodel.ShopViewModel
 
@@ -48,6 +49,7 @@ fun MoreToolsScreen(
     val measurements by viewModel.measurements.collectAsStateWithLifecycle()
     val estimates by viewModel.interiorEstimates.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val unreadReminderCount by viewModel.unreadReminderCount.collectAsStateWithLifecycle()
 
     val totalMeasurementsCount = measurements.size
 
@@ -162,17 +164,24 @@ fun MoreToolsScreen(
                         ) {
                             Icon(tile.icon, contentDescription = tile.title, tint = tile.accent, modifier = Modifier.size(22.dp))
                         }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = tile.accent.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                text = tile.badge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tile.accent,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        if (tile.route == "backup" && unreadReminderCount > 0) {
+                            RedNumericBadge(
+                                count = unreadReminderCount,
+                                modifier = Modifier.testTag("settings_tile_red_badge")
                             )
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = tile.accent.copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    text = tile.badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tile.accent,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -10,6 +10,8 @@ import com.example.data.repository.UserRole
 import com.example.localization.AppLanguage
 import com.example.localization.menuStringsFor
 import com.example.reminders.BusinessProfile
+import com.example.reminders.ReminderCategory
+import com.example.reminders.ReminderNotificationHelper
 import com.example.reminders.ReminderSettings
 import com.example.reminders.SilentReminderItem
 import com.example.reminders.SilentReminderManager
@@ -199,10 +201,38 @@ class ShopViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /**
+     * Strict unread badge count computed ONLY from active/un-dismissed due udhar and
+     * pending site measurement items (excludes unshared PDFs, sync errors, and AI/App Check errors).
+     */
+    val unreadReminderCount: StateFlow<Int> = dueReminders
+        .map { items -> SilentReminderManager.countUnreadBusinessReminders(items) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     init {
         viewModelScope.launch {
             repository.ensureInitialDefaults(currentUserId, userDisplayName)
             repository.startSync(currentUserId)
+        }
+        // Keep status-bar BigTextStyle reminders and launcher badge count synced strictly to business items
+        viewModelScope.launch {
+            combine(dueReminders, reminderSettings) { items, settings ->
+                Pair(items, settings.enabled)
+            }
+                .distinctUntilChanged()
+                .collect { (items, enabled) ->
+                    if (!enabled) {
+                        ReminderNotificationHelper.cancelAllReminders(repository.appContext)
+                    } else {
+                        val unreadCount = SilentReminderManager.countUnreadBusinessReminders(items)
+                        ReminderNotificationHelper.syncBusinessReminders(
+                            context = repository.appContext,
+                            allDueItems = items,
+                            unreadBusinessCount = unreadCount
+                        )
+                    }
+                }
         }
     }
 
@@ -337,6 +367,35 @@ class ShopViewModel(
         viewModelScope.launch {
             repository.clearDoneReminders()
         }
+    }
+
+    fun syncStatusBarRemindersNow() {
+        val items = dueReminders.value
+        val enabled = reminderSettings.value.enabled
+        if (!enabled) {
+            ReminderNotificationHelper.cancelAllReminders(repository.appContext)
+        } else {
+            ReminderNotificationHelper.syncBusinessReminders(
+                context = repository.appContext,
+                allDueItems = items,
+                unreadBusinessCount = SilentReminderManager.countUnreadBusinessReminders(items)
+            )
+        }
+    }
+
+    fun sendTestFullTextReminder(): Boolean {
+        val activeBusinessItem = dueReminders.value.firstOrNull {
+            it.category == ReminderCategory.UDHAR_DUE ||
+                it.category == ReminderCategory.PENDING_MEASUREMENTS
+        }
+        val sent = ReminderNotificationHelper.sendTestFullTextReminder(
+            context = repository.appContext,
+            activeItem = activeBusinessItem,
+            badgeCount = unreadReminderCount.value
+        )
+        val ms = menuStringsFor(language.value)
+        emitMessage(if (sent) ms.testReminderSentMsg else ms.statusBarDisabledLabel)
+        return sent
     }
 
     fun syncNow() {
