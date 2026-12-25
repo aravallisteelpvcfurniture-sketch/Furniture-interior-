@@ -1,13 +1,19 @@
 package com.example.data.repository
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.local.*
 import com.example.data.remote.FirestoreSyncManager
 import com.example.data.remote.SyncStatusUi
 import com.example.localization.AppLanguage
+import com.example.reminders.BusinessProfile
+import com.example.reminders.ReminderSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -25,18 +31,85 @@ class ShopRepository(
 ) {
     private val langKey = stringPreferencesKey("app_language")
     private val roleKey = stringPreferencesKey("active_role")
+    private val darkModeKey = booleanPreferencesKey("dark_mode_enabled")
+
+    // Business Profile (persisted in DataStore so Room schema stays unchanged)
+    private val profileShopNameKey = stringPreferencesKey("profile_shop_name")
+    private val profileOwnersKey = stringPreferencesKey("profile_owners")
+    private val profileAddressKey = stringPreferencesKey("profile_address")
+    private val profilePhoneKey = stringPreferencesKey("profile_phone")
+    private val profileWebsiteKey = stringPreferencesKey("profile_website")
+    private val profileGstKey = stringPreferencesKey("profile_gst")
+    private val profileCustomLogoPathKey = stringPreferencesKey("profile_custom_logo_path")
+
+    // All-Day Silent In-App Reminder preferences
+    private val remEnabledKey = booleanPreferencesKey("silent_rem_enabled")
+    private val remIntervalKey = intPreferencesKey("silent_rem_interval_min")
+    private val remStartMinKey = intPreferencesKey("silent_rem_start_min")
+    private val remEndMinKey = intPreferencesKey("silent_rem_end_min")
+    private val remCatUdharKey = booleanPreferencesKey("silent_rem_cat_udhar")
+    private val remCatMeasurementsKey = booleanPreferencesKey("silent_rem_cat_measurements")
+    private val remCatUnsharedPdfKey = booleanPreferencesKey("silent_rem_cat_unshared_pdf")
+    private val remCatSyncKey = booleanPreferencesKey("silent_rem_cat_sync")
+    private val remSnoozeUntilKey = longPreferencesKey("silent_rem_snooze_until")
+    private val remLastBannerShownKey = longPreferencesKey("silent_rem_last_banner_shown")
+    private val remDoneIdsKey = stringSetPreferencesKey("silent_rem_done_ids")
 
     val appContext: Context get() = context.applicationContext
 
     val syncStatus: StateFlow<SyncStatusUi>? get() = syncManager?.syncStatus
 
     val languageFlow: Flow<AppLanguage> = context.shopPrefs.data.map { prefs ->
-        if (prefs[langKey] == AppLanguage.EN.code) AppLanguage.EN else AppLanguage.HI
+        when (prefs[langKey]) {
+            AppLanguage.EN.code -> AppLanguage.EN
+            AppLanguage.GU.code -> AppLanguage.GU
+            else -> AppLanguage.HI
+        }
     }
 
-    val roleFlow: Flow<UserRole> = context.shopPrefs.data.map { prefs ->
-        if (prefs[roleKey] == UserRole.STAFF.name) UserRole.STAFF else UserRole.OWNER
+    val darkModeFlow: Flow<Boolean> = context.shopPrefs.data.map { prefs ->
+        prefs[darkModeKey] ?: false
     }
+
+    val businessProfileFlow: Flow<BusinessProfile> = context.shopPrefs.data.map { prefs ->
+        BusinessProfile(
+            shopName = prefs[profileShopNameKey]?.takeIf { it.isNotBlank() } ?: BusinessProfile.DEFAULT_SHOP_NAME,
+            owners = prefs[profileOwnersKey]?.takeIf { it.isNotBlank() } ?: BusinessProfile.DEFAULT_OWNERS,
+            address = prefs[profileAddressKey]?.takeIf { it.isNotBlank() } ?: BusinessProfile.DEFAULT_ADDRESS,
+            phone = prefs[profilePhoneKey]?.takeIf { it.isNotBlank() } ?: BusinessProfile.DEFAULT_PHONE,
+            website = prefs[profileWebsiteKey]?.takeIf { it.isNotBlank() } ?: BusinessProfile.DEFAULT_WEBSITE,
+            gstNumber = prefs[profileGstKey].orEmpty(),
+            customLogoPath = prefs[profileCustomLogoPathKey]?.takeIf { it.isNotBlank() }
+        )
+    }
+
+    val reminderSettingsFlow: Flow<ReminderSettings> = context.shopPrefs.data.map { prefs ->
+        ReminderSettings(
+            enabled = prefs[remEnabledKey] ?: true,
+            intervalMinutes = prefs[remIntervalKey] ?: 60,
+            startMinutesOfDay = prefs[remStartMinKey] ?: (9 * 60),
+            endMinutesOfDay = prefs[remEndMinKey] ?: (20 * 60),
+            udharDueEnabled = prefs[remCatUdharKey] ?: true,
+            pendingMeasurementsEnabled = prefs[remCatMeasurementsKey] ?: true,
+            unsharedPdfBillsEnabled = prefs[remCatUnsharedPdfKey] ?: true,
+            syncStatusEnabled = prefs[remCatSyncKey] ?: true
+        )
+    }
+
+    val reminderSnoozeUntilFlow: Flow<Long> = context.shopPrefs.data.map { prefs ->
+        prefs[remSnoozeUntilKey] ?: 0L
+    }
+
+    val reminderLastShownFlow: Flow<Long> = context.shopPrefs.data.map { prefs ->
+        prefs[remLastBannerShownKey] ?: 0L
+    }
+
+    val reminderDoneIdsFlow: Flow<Set<String>> = context.shopPrefs.data.map { prefs ->
+        prefs[remDoneIdsKey].orEmpty()
+    }
+
+    // No PIN/admin role lock UI; always returns OWNER so existing features stay unrestricted.
+    val roleFlow: Flow<UserRole> = context.shopPrefs.data.map { UserRole.OWNER }
 
     suspend fun setLanguage(language: AppLanguage, userId: String? = null) {
         context.shopPrefs.edit { it[langKey] = language.code }
@@ -54,8 +127,87 @@ class ShopRepository(
         }
     }
 
+    suspend fun setDarkMode(enabled: Boolean) {
+        context.shopPrefs.edit { it[darkModeKey] = enabled }
+    }
+
+    suspend fun saveBusinessProfile(profile: BusinessProfile, userId: String? = null) {
+        context.shopPrefs.edit { prefs ->
+            prefs[profileShopNameKey] = profile.shopName.ifBlank { BusinessProfile.DEFAULT_SHOP_NAME }
+            prefs[profileOwnersKey] = profile.owners.ifBlank { BusinessProfile.DEFAULT_OWNERS }
+            prefs[profileAddressKey] = profile.address.ifBlank { BusinessProfile.DEFAULT_ADDRESS }
+            prefs[profilePhoneKey] = profile.phone.ifBlank { BusinessProfile.DEFAULT_PHONE }
+            prefs[profileWebsiteKey] = profile.website.ifBlank { BusinessProfile.DEFAULT_WEBSITE }
+            prefs[profileGstKey] = profile.gstNumber
+            if (profile.customLogoPath.isNullOrBlank()) {
+                prefs.remove(profileCustomLogoPathKey)
+            } else {
+                prefs[profileCustomLogoPathKey] = profile.customLogoPath
+            }
+        }
+        if (!userId.isNullOrBlank()) {
+            val existing = database.shopSettingsDao().getSettings(userId)
+                ?: ShopSettingsEntity(id = "profile", userId = userId)
+            database.shopSettingsDao().upsert(
+                existing.copy(
+                    shopName = profile.shopName.ifBlank { BusinessProfile.DEFAULT_SHOP_NAME },
+                    shopLocation = profile.address.ifBlank { BusinessProfile.DEFAULT_ADDRESS },
+                    shopPhone = profile.phone.ifBlank { BusinessProfile.DEFAULT_PHONE },
+                    ownerName = profile.owners.ifBlank { BusinessProfile.DEFAULT_OWNERS },
+                    gstNumber = profile.gstNumber,
+                    updatedAtMillis = System.currentTimeMillis(),
+                    syncStatus = SyncState.PENDING_UPLOAD
+                )
+            )
+            syncManager?.triggerSync(userId)
+        }
+    }
+
+    suspend fun setCustomLogoPath(path: String?) {
+        context.shopPrefs.edit { prefs ->
+            if (path.isNullOrBlank()) {
+                prefs.remove(profileCustomLogoPathKey)
+            } else {
+                prefs[profileCustomLogoPathKey] = path
+            }
+        }
+    }
+
+    suspend fun updateReminderSettings(settings: ReminderSettings) {
+        context.shopPrefs.edit { prefs ->
+            prefs[remEnabledKey] = settings.enabled
+            prefs[remIntervalKey] = settings.intervalMinutes
+            prefs[remStartMinKey] = settings.startMinutesOfDay
+            prefs[remEndMinKey] = settings.endMinutesOfDay
+            prefs[remCatUdharKey] = settings.udharDueEnabled
+            prefs[remCatMeasurementsKey] = settings.pendingMeasurementsEnabled
+            prefs[remCatUnsharedPdfKey] = settings.unsharedPdfBillsEnabled
+            prefs[remCatSyncKey] = settings.syncStatusEnabled
+        }
+    }
+
+    suspend fun snoozeRemindersUntil(millis: Long) {
+        context.shopPrefs.edit { it[remSnoozeUntilKey] = millis }
+    }
+
+    suspend fun recordBannerShown(millis: Long) {
+        context.shopPrefs.edit { it[remLastBannerShownKey] = millis }
+    }
+
+    suspend fun markReminderDone(id: String) {
+        context.shopPrefs.edit { prefs ->
+            val current = prefs[remDoneIdsKey].orEmpty().toMutableSet()
+            current.add(id)
+            prefs[remDoneIdsKey] = current
+        }
+    }
+
+    suspend fun clearDoneReminders() {
+        context.shopPrefs.edit { it.remove(remDoneIdsKey) }
+    }
+
     suspend fun setActiveRole(role: UserRole) {
-        context.shopPrefs.edit { it[roleKey] = role.name }
+        context.shopPrefs.edit { it[roleKey] = UserRole.OWNER.name }
     }
 
     fun startSync(userId: String) {
@@ -92,10 +244,11 @@ class ShopRepository(
                 ShopSettingsEntity(
                     id = "profile",
                     userId = userId,
-                    shopName = "Aravalli Steel PVC Furniture",
-                    shopLocation = "Modasa, Gujarat",
-                    ownerName = ownerName.ifBlank { "Owner" },
-                    ownerPinHash = "1234",
+                    shopName = BusinessProfile.DEFAULT_SHOP_NAME,
+                    shopLocation = BusinessProfile.DEFAULT_ADDRESS,
+                    shopPhone = BusinessProfile.DEFAULT_PHONE,
+                    ownerName = BusinessProfile.DEFAULT_OWNERS,
+                    ownerPinHash = "",
                     staffEnabled = true,
                     language = "hi",
                     updatedAtMillis = System.currentTimeMillis(),

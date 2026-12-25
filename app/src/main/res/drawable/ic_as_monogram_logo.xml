@@ -1,0 +1,73 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Deep slate circular background with subtle inner gold ring -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M54,4A50,50 0 1,1 53.99,4Z" />
+    <path
+        android:strokeColor="#B8860B"
+        android:strokeWidth="2.4"
+        android:fillColor="#00000000"
+        android:pathData="M54,8A46,46 0 1,1 53.99,8Z" />
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="0.9"
+        android:strokeAlpha="0.55"
+        android:fillColor="#00000000"
+        android:pathData="M54,12.5A41.5,41.5 0 1,1 53.99,12.5Z" />
+
+    <!-- Crown/peak accent nod to Aravalli hills -->
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M43,27L54,19L65,27" />
+
+    <!-- Interlocking Letter A (left-weighted, architectural serif strokes in gold) -->
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M24,78L43,31L62,78" />
+    <path
+        android:strokeColor="#B8860B"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M31.5,61L54.5,61" />
+
+    <!-- Interlocking Letter S (weaving over A on right side in brushed gold) -->
+    <path
+        android:strokeColor="#0F172A"
+        android:strokeWidth="9.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M80,41C79,34 72,31 64,31C55,31 49,36 49,42.5C49,49 55,52 65,54.5C75,57 81,61 81,68C81,75 74,80 64,80C55,80 48,76 47,69" />
+    <path
+        android:strokeColor="#F0CE72"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M80,41C79,34 72,31 64,31C55,31 49,36 49,42.5C49,49 55,52 65,54.5C75,57 81,61 81,68C81,75 74,80 64,80C55,80 48,76 47,69" />
+
+    <!-- Subtle gold baseline dots -->
+    <path
+        android:fillColor="#B8860B"
+        android:pathData="M54,87m-2,0a2,2 0 1,0 4,0a2,2 0 1,0 -4,0" />
+    <path
+        android:strokeColor="#B8860B"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M34,87L48,87M60,87L74,87" />
+</vector>

@@ -559,39 +559,59 @@ class AravalliShopRobolectricTest {
     }
 
     @Test
-    fun `notification helper creates alert channel persists token routes and category toggles`() {
-        val helper = com.example.notifications.NotificationHelper
-        helper.createNotificationChannel(context)
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-        val channel = manager.getNotificationChannel(helper.CHANNEL_ID)
-        assertNotNull("Expected aravalli_xsale_alerts notification channel", channel)
-        assertEquals(helper.CHANNEL_NAME, channel.name.toString())
-        assertEquals(android.app.NotificationManager.IMPORTANCE_DEFAULT, channel.importance)
+    fun `silent in-app reminders business profile defaults and 3-language support work accurately`() {
+        val profile = com.example.reminders.BusinessProfile()
+        assertEquals("Aravalli Steel & PVC Furniture", profile.shopName)
+        assertEquals("Harish bhai Patel & Dinesh bhai Patel", profile.owners)
+        assertEquals("Shyam Arcade, 14, Meghraj Road, Modasa, Gujarat 383315", profile.address)
+        assertEquals("9574514191", profile.phone)
+        assertEquals("https://aravallisteelpvc.free.nf", profile.website)
 
-        assertFalse(helper.hasPromptedAtStartup(context))
-        helper.markPromptedAtStartup(context)
-        assertTrue(helper.hasPromptedAtStartup(context))
+        val mgr = com.example.reminders.SilentReminderManager
+        // Active window 09:00..20:00
+        assertTrue(mgr.isWithinActiveHours(9 * 60, 9 * 60, 20 * 60))
+        assertTrue(mgr.isWithinActiveHours(14 * 60 + 30, 9 * 60, 20 * 60))
+        assertFalse(mgr.isWithinActiveHours(8 * 60 + 59, 9 * 60, 20 * 60))
+        assertFalse(mgr.isWithinActiveHours(20 * 60 + 1, 9 * 60, 20 * 60))
+        assertEquals("09:00", mgr.formatMinutesAsTime(9 * 60))
+        assertEquals("20:00", mgr.formatMinutesAsTime(20 * 60))
 
-        assertNull(helper.getSavedFcmToken(context))
-        helper.saveFcmToken(context, "fcm_token_test_123")
-        assertEquals("fcm_token_test_123", helper.getSavedFcmToken(context))
-
-        // Verify tap-to-open deep-link intent round-trip
-        val intent = helper.buildLaunchIntent(context, AppRoutes.KHATA)
-        assertEquals(AppRoutes.KHATA, helper.extractTargetRoute(intent))
-        assertNull(helper.extractTargetRoute(helper.buildLaunchIntent(context, null)))
-
-        // Verify all 6 workflow AlertCategory toggles default to true and persist changes
-        com.example.notifications.AlertCategory.entries.forEach { cat ->
-            assertTrue("Expected ${cat.name} enabled by default", helper.isCategoryEnabled(context, cat))
-        }
-        helper.setCategoryEnabled(context, com.example.notifications.AlertCategory.CLOUD_SYNC, false)
-        assertFalse(helper.isCategoryEnabled(context, com.example.notifications.AlertCategory.CLOUD_SYNC))
-        assertFalse(
-            helper.notifySyncStatus(context, isSuccess = true, detail = "Synced", forceNotify = true)
+        val settings = com.example.reminders.ReminderSettings(
+            enabled = true,
+            intervalMinutes = 60,
+            startMinutesOfDay = 9 * 60,
+            endMinutesOfDay = 20 * 60
         )
-        helper.setCategoryEnabled(context, com.example.notifications.AlertCategory.CLOUD_SYNC, true)
-        assertTrue(helper.isCategoryEnabled(context, com.example.notifications.AlertCategory.CLOUD_SYNC))
+        val now = 10_000_000L
+        assertTrue(mgr.shouldSurfaceReminderBanner(settings, 2, now, 12 * 60, snoozeUntilMillis = 0L, lastShownAtMillis = 0L))
+        assertFalse(mgr.shouldSurfaceReminderBanner(settings, 2, now, 22 * 60, snoozeUntilMillis = 0L, lastShownAtMillis = 0L))
+        assertFalse(mgr.shouldSurfaceReminderBanner(settings, 2, now, 12 * 60, snoozeUntilMillis = now + 60_000L, lastShownAtMillis = 0L))
+        assertFalse(mgr.shouldSurfaceReminderBanner(settings, 2, now, 12 * 60, snoozeUntilMillis = 0L, lastShownAtMillis = now - 30 * 60_000L))
+        assertTrue(mgr.shouldSurfaceReminderBanner(settings, 2, now, 12 * 60, snoozeUntilMillis = 0L, lastShownAtMillis = now - 61 * 60_000L))
+
+        val cust = CustomerEntity(id = "c1", userId = testUid, name = "Rameshbhai")
+        val balances = listOf(com.example.viewmodel.CustomerBalanceSummary(cust, 5000.0, 1000.0, 0.0, 4000.0))
+        val msr = MeasurementEntity(id = "m1", userId = testUid, category = "ALUMINIUM_GLASS_BALCONY", customerName = "Ketan", siteLocation = "Modasa")
+        val sale = SaleEntity(id = "s1", userId = testUid, invoiceNumber = "AX-101", customerName = "Dinesh", totalAmount = 2500.0)
+        val sync = com.example.data.remote.SyncStatusUi(isOnline = true, isCloudEnabled = true, pendingCount = 2)
+
+        val due = mgr.buildDueReminders(settings, balances, listOf(msr), listOf(sale), emptySet(), sync, emptySet())
+        assertEquals(4, due.size)
+
+        // Sharing PDF marks sale done from unshared list
+        mgr.markSalePdfShared(context, "s1")
+        val sharedIds = mgr.getSharedPdfSaleIds(context)
+        assertTrue("s1" in sharedIds)
+        val afterShare = mgr.buildDueReminders(settings, balances, listOf(msr), listOf(sale), sharedIds, sync, emptySet())
+        assertEquals(3, afterShare.size)
+
+        // Verify 3-language support (hi / en / gu)
+        val hi = com.example.localization.menuStringsFor(com.example.localization.AppLanguage.HI)
+        val en = com.example.localization.menuStringsFor(com.example.localization.AppLanguage.EN)
+        val gu = com.example.localization.menuStringsFor(com.example.localization.AppLanguage.GU)
+        assertNotEquals(hi.settingsHeader, en.settingsHeader)
+        assertNotEquals(hi.settingsHeader, gu.settingsHeader)
+        assertNotEquals(en.settingsHeader, gu.settingsHeader)
     }
 
     @Test

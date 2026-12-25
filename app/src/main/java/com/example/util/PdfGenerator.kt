@@ -22,7 +22,6 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import androidx.core.content.FileProvider
-import com.example.AppRoutes
 import com.example.R
 import com.example.data.local.AttendanceEntity
 import com.example.data.local.InteriorEstimateEntity
@@ -30,7 +29,7 @@ import com.example.data.local.MeasurementEntity
 import com.example.data.local.SaleEntity
 import com.example.data.local.ShopSettingsEntity
 import com.example.data.local.StaffEntity
-import com.example.notifications.NotificationHelper
+import com.example.reminders.SilentReminderManager
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -752,12 +751,6 @@ object PdfGenerator {
             )
         }
         val title = if (isDaily) "ARAVALLI XSALE - Daily Report ($periodLabel)" else "ARAVALLI XSALE - Monthly Report ($periodLabel)"
-        NotificationHelper.notifyPdfShareStatus(
-            context = context,
-            title = if (isDaily) "Daily Report PDF Ready" else "Monthly Report PDF Ready",
-            message = "Report for $periodLabel (${formatRupees(totalSales)}) is ready to save or share.",
-            targetRoute = AppRoutes.REPORTS
-        )
         printPdfFile(context, file, title, title)
     }
 
@@ -895,12 +888,6 @@ object PdfGenerator {
             writeDayAttendancePdf(it, dateKey, dateLabel, activeStaff, attendance, summary, shop, context)
         }
         val title = "ARAVALLI XSALE - Staff Attendance ($dateKey)"
-        NotificationHelper.notifyStaffOrCarpenter(
-            context = context,
-            title = "Daily Staff Report PDF Ready",
-            message = "Attendance PDF for $dateLabel is ready (P:${summary.presentCount} H:${summary.halfDayCount} A:${summary.absentCount} L:${summary.leaveCount}).",
-            targetRoute = AppRoutes.STAFF
-        )
         printPdfFile(context, file, title, title)
     }
 
@@ -1050,12 +1037,6 @@ object PdfGenerator {
             writeStaffRangeAttendancePdf(it, report, shop, context)
         }
         val title = "ARAVALLI XSALE - ${report.staff.name} (${report.fromDateKey} to ${report.toDateKey})"
-        NotificationHelper.notifyStaffOrCarpenter(
-            context = context,
-            title = "Monthly Staff Report Ready",
-            message = "${report.staff.name}: ${report.fromDateKey} to ${report.toDateKey} PDF ready to print/share.",
-            targetRoute = AppRoutes.STAFF
-        )
         printPdfFile(context, file, title, title)
     }
 
@@ -1277,12 +1258,6 @@ object PdfGenerator {
             writeAluminiumCuttingPdf(it, summary, costs, showCostSection, shop, context)
         }
         val title = "ARAVALLI STEEL PVC FURNITURE - Aluminium & Domal List"
-        NotificationHelper.notifyPdfShareStatus(
-            context = context,
-            title = "Aluminium & Domal PDF Ready",
-            message = "Cutting list (${String.format("%.2f", summary.totalWindowSqFt)} SqFt) saved & ready to print/share.",
-            targetRoute = AppRoutes.ALUMINIUM_DOMAL
-        )
         printPdfFile(context, file, title, title)
     }
 
@@ -1300,12 +1275,6 @@ object PdfGenerator {
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val title = "Aluminium & Domal List (Mal Ki Parchi)"
-        NotificationHelper.notifyPdfShareStatus(
-            context = context,
-            title = "WhatsApp PDF Ready to Share",
-            message = "$title (${String.format("%.2f", summary.totalWindowSqFt)} SqFt) prepared for WhatsApp.",
-            targetRoute = AppRoutes.ALUMINIUM_DOMAL
-        )
         val messageText = AluminiumDomalCalculator.formatWhatsAppOrderText(summary, costs, showCostSection)
 
         val baseIntent = Intent(Intent.ACTION_SEND).apply {
@@ -1378,12 +1347,7 @@ object PdfGenerator {
         val safeName = sale.invoiceNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val file = File(dir, "Invoice_${safeName}.pdf")
         FileOutputStream(file).use { writeSaleInvoicePdf(it, sale, shop, context) }
-        NotificationHelper.notifyPdfShareStatus(
-            context = context,
-            title = "PDF Bill Saved & Ready",
-            message = "Invoice ${sale.invoiceNumber} for ${sale.customerName} (${formatRupees(sale.totalAmount)}) ready to share.",
-            targetRoute = AppRoutes.SALES
-        )
+        SilentReminderManager.markSalePdfShared(context, sale.id)
         sharePdfFile(context, file, "Invoice ${sale.invoiceNumber} - ${sale.customerName}")
     }
 
@@ -1392,12 +1356,6 @@ object PdfGenerator {
         val safeName = estimate.estimateNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val file = File(dir, "Estimate_${safeName}.pdf")
         FileOutputStream(file).use { writeEstimatePdf(it, estimate, shop, context) }
-        NotificationHelper.notifyPdfShareStatus(
-            context = context,
-            title = "Estimate PDF Ready to Share",
-            message = "${estimate.estimateNumber} for ${estimate.customerName} (${formatRupees(estimate.totalAmount)}) saved.",
-            targetRoute = AppRoutes.ESTIMATES
-        )
         sharePdfFile(context, file, "Estimate ${estimate.estimateNumber} - ${estimate.customerName}")
     }
 
@@ -1406,12 +1364,6 @@ object PdfGenerator {
         val safeName = estimate.estimateNumber.replace(Regex("[^A-Za-z0-9_-]"), "_")
         val file = File(dir, "PVC_Bill_${safeName}.pdf")
         FileOutputStream(file).use { writeEstimatePdf(it, estimate, shop, context) }
-        NotificationHelper.notifyPdfShareStatus(
-            context = context,
-            title = "PVC Bill PDF Ready",
-            message = "PVC bill ${estimate.estimateNumber} for ${estimate.customerName} ready to print/save.",
-            targetRoute = AppRoutes.ESTIMATES
-        )
         printPdfFile(
             context = context,
             file = file,
@@ -1484,12 +1436,6 @@ object PdfGenerator {
     }
 
     fun sharePvcWhatsAppBill(context: Context, phoneRaw: String, message: String) {
-        NotificationHelper.notifyPdfShareStatus(
-            context = context,
-            title = "PVC WhatsApp Bill Ready",
-            message = "PVC estimate message prepared for WhatsApp sharing.",
-            targetRoute = AppRoutes.ESTIMATES
-        )
         val waUrl = PvcEstimateCodec.buildWhatsAppUrl(phoneRaw, message)
         val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse(waUrl))
         try {
@@ -1507,12 +1453,6 @@ object PdfGenerator {
         val dir = File(context.cacheDir, "invoices").apply { mkdirs() }
         val file = File(dir, "Bill_${measurement.id}.pdf")
         FileOutputStream(file).use { writeMeasurementPdf(it, measurement, shop, context) }
-        NotificationHelper.notifyPdfShareStatus(
-            context = context,
-            title = "Measurement PDF Ready",
-            message = "Steel measurement bill for ${measurement.customerName} (${formatRupees(measurement.totalAmount)}) ready to share.",
-            targetRoute = AppRoutes.MEASUREMENTS
-        )
         sharePdfFile(context, file, "Steel Measurement Bill - ${measurement.customerName}")
     }
 
@@ -1525,13 +1465,7 @@ object PdfGenerator {
         val digits = measurement.customerPhone.filter { it.isDigit() }
         val waNumber = if (digits.length >= 10) "91${digits.takeLast(10)}" else null
         val title = "Steel Measurement Bill - ${measurement.customerName}"
-        val messageText = "Aravalli Steel PVC Furniture • Steel Measurement Bill for ${measurement.customerName} (${formatRupees(measurement.totalAmount)})"
-        NotificationHelper.notifyPdfShareStatus(
-            context = context,
-            title = "WhatsApp Bill PDF Ready",
-            message = "$title (${formatRupees(measurement.totalAmount)}) ready to share.",
-            targetRoute = AppRoutes.MEASUREMENTS
-        )
+        val messageText = "Aravalli Steel & PVC Furniture • Steel Measurement Bill for ${measurement.customerName} (${formatRupees(measurement.totalAmount)})"
 
         val baseIntent = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
@@ -1583,12 +1517,6 @@ object PdfGenerator {
         FileOutputStream(file).use {
             writeReportPdf(it, reportTitle, periodLabel, totalSales, totalReceived, totalExpenses, netCashflow, billsCount, shop, context)
         }
-        NotificationHelper.notifyPdfShareStatus(
-            context = context,
-            title = "Report PDF Ready to Share",
-            message = "$reportTitle ($periodLabel) generated successfully.",
-            targetRoute = AppRoutes.REPORTS
-        )
         sharePdfFile(context, file, "$reportTitle ($periodLabel)")
     }
 

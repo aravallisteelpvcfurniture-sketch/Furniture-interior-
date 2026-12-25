@@ -1,17 +1,20 @@
 package com.example.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.AppRoutes
 import com.example.data.local.*
 import com.example.data.remote.SyncStatusUi
 import com.example.data.repository.ShopRepository
 import com.example.data.repository.UserRole
 import com.example.localization.AppLanguage
-import com.example.notifications.NotificationHelper
+import com.example.localization.menuStringsFor
+import com.example.reminders.BusinessProfile
+import com.example.reminders.ReminderSettings
+import com.example.reminders.SilentReminderItem
+import com.example.reminders.SilentReminderManager
 import com.example.util.formatMonthDisplay
 import com.example.util.formatMonthKey
-import com.example.util.formatRupees
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -61,6 +64,30 @@ class ShopViewModel(
 
     val language: StateFlow<AppLanguage> = repository.languageFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppLanguage.HI)
+
+    val isDarkMode: StateFlow<Boolean> = repository.darkModeFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val businessProfile: StateFlow<BusinessProfile> = repository.businessProfileFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BusinessProfile())
+
+    val reminderSettings: StateFlow<ReminderSettings> = repository.reminderSettingsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ReminderSettings())
+
+    val reminderSnoozeUntil: StateFlow<Long> = repository.reminderSnoozeUntilFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
+    val reminderLastShownAt: StateFlow<Long> = repository.reminderLastShownFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
+    val reminderDoneIds: StateFlow<Set<String>> = repository.reminderDoneIdsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
+    private val _sharedPdfSaleIds = MutableStateFlow(
+        SilentReminderManager.getSharedPdfSaleIds(repository.appContext)
+    )
+    private val _reminderBannerVisible = MutableStateFlow(false)
+    val reminderBannerVisible: StateFlow<Boolean> = _reminderBannerVisible.asStateFlow()
 
     val activeRole: StateFlow<UserRole> = repository.roleFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserRole.OWNER)
@@ -146,51 +173,36 @@ class ShopViewModel(
         points
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val dueReminders: StateFlow<List<SilentReminderItem>> = combine(
+        combine(reminderSettings, customerBalances, measurements) { settings, balances, msrs ->
+            Triple(settings, balances, msrs)
+        },
+        combine(sales, _sharedPdfSaleIds, syncStatus, reminderDoneIds) { saleList, sharedIds, sync, doneIds ->
+            arrayOf(saleList, sharedIds, sync, doneIds)
+        }
+    ) { (settings, balances, msrs), extras ->
+        @Suppress("UNCHECKED_CAST")
+        val saleList = extras[0] as List<SaleEntity>
+        @Suppress("UNCHECKED_CAST")
+        val sharedIds = extras[1] as Set<String>
+        val sync = extras[2] as SyncStatusUi
+        @Suppress("UNCHECKED_CAST")
+        val doneIds = extras[3] as Set<String>
+        SilentReminderManager.buildDueReminders(
+            settings = settings,
+            balances = balances,
+            measurements = msrs,
+            sales = saleList,
+            sharedPdfSaleIds = sharedIds,
+            syncStatus = sync,
+            doneIds = doneIds
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     init {
         viewModelScope.launch {
             repository.ensureInitialDefaults(currentUserId, userDisplayName)
             repository.startSync(currentUserId)
-        }
-        // Once-per-day pending Udhar reminder summary (no spam)
-        viewModelScope.launch {
-            customerBalances.collect { balances ->
-                val pendingList = balances.filter { it.netUdhar > 0.0 }
-                if (pendingList.isNotEmpty()) {
-                    val total = pendingList.sumOf { it.netUdhar }
-                    NotificationHelper.notifyPendingUdharSummaryIfNeeded(
-                        context = repository.appContext,
-                        pendingCustomersCount = pendingList.size,
-                        totalUdharFormatted = formatRupees(total)
-                    )
-                }
-            }
-        }
-        // Sync status transition alerts only (success after real sync or error)
-        viewModelScope.launch {
-            var lastSyncedAt = 0L
-            var lastErrorMsg: String? = null
-            syncStatus.collect { status ->
-                if (!status.isCloudEnabled) return@collect
-                if (status.lastSyncedAtMillis > 0L && status.lastSyncedAtMillis != lastSyncedAt) {
-                    val hadPreviousState = lastSyncedAt > 0L || !lastErrorMsg.isNullOrBlank()
-                    lastSyncedAt = status.lastSyncedAtMillis
-                    lastErrorMsg = null
-                    if (hadPreviousState) {
-                        NotificationHelper.notifySyncStatus(
-                            context = repository.appContext,
-                            isSuccess = true,
-                            detail = "All local Room data synced to Firestore cloud."
-                        )
-                    }
-                } else if (!status.lastError.isNullOrBlank() && status.lastError != lastErrorMsg) {
-                    lastErrorMsg = status.lastError
-                    NotificationHelper.notifySyncStatus(
-                        context = repository.appContext,
-                        isSuccess = false,
-                        detail = status.lastError
-                    )
-                }
-            }
         }
     }
 
@@ -207,30 +219,123 @@ class ShopViewModel(
         _snackbarMessage.tryEmit(msg)
     }
 
+    fun setLanguage(newLanguage: AppLanguage) {
+        viewModelScope.launch {
+            repository.setLanguage(newLanguage, currentUserId)
+            emitMessage(menuStringsFor(newLanguage).languageChangedMsg)
+        }
+    }
+
     fun toggleLanguage() {
-        val next = if (language.value == AppLanguage.HI) AppLanguage.EN else AppLanguage.HI
+        val next = when (language.value) {
+            AppLanguage.HI -> AppLanguage.EN
+            AppLanguage.EN -> AppLanguage.GU
+            AppLanguage.GU -> AppLanguage.HI
+        }
+        setLanguage(next)
+    }
+
+    fun setDarkMode(enabled: Boolean) {
         viewModelScope.launch {
-            repository.setLanguage(next, currentUserId)
+            repository.setDarkMode(enabled)
         }
     }
 
-    fun switchToStaffMode() {
+    fun saveBusinessProfile(profile: BusinessProfile) {
         viewModelScope.launch {
-            repository.setActiveRole(UserRole.STAFF)
-            emitMessage(if (language.value == AppLanguage.HI) "स्टाफ मोड सक्रिय" else "Switched to Staff Mode")
+            repository.saveBusinessProfile(profile, currentUserId)
+            emitMessage(menuStringsFor(language.value).profileSavedMsg)
         }
     }
 
-    fun verifyAndSwitchToOwner(pin: String): Boolean {
-        val savedPin = shopSettings.value?.ownerPinHash?.ifBlank { "1234" } ?: "1234"
-        return if (pin == savedPin) {
-            viewModelScope.launch {
-                repository.setActiveRole(UserRole.OWNER)
-                emitMessage(if (language.value == AppLanguage.HI) "ओनर मोड अनलॉक हुआ" else "Owner Mode unlocked")
+    fun uploadCustomLogo(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = SilentReminderManager.saveCustomLogoFromUri(repository.appContext, uri)
+            if (!savedPath.isNullOrBlank()) {
+                repository.setCustomLogoPath(savedPath)
+                emitMessage(menuStringsFor(language.value).logoUpdatedMsg)
             }
-            true
-        } else {
-            false
+        }
+    }
+
+    fun resetLogoToDefault() {
+        viewModelScope.launch {
+            SilentReminderManager.clearCustomLogoFile(repository.appContext)
+            repository.setCustomLogoPath(null)
+            emitMessage(menuStringsFor(language.value).logoResetMsg)
+        }
+    }
+
+    fun updateReminderSettings(settings: ReminderSettings) {
+        viewModelScope.launch {
+            repository.updateReminderSettings(settings)
+            if (!settings.enabled) {
+                _reminderBannerVisible.value = false
+            }
+        }
+    }
+
+    fun refreshSharedPdfSales() {
+        _sharedPdfSaleIds.value = SilentReminderManager.getSharedPdfSaleIds(repository.appContext)
+    }
+
+    fun evaluateSilentReminders(forcePreview: Boolean = false) {
+        refreshSharedPdfSales()
+        val settings = reminderSettings.value
+        val items = dueReminders.value
+        val now = System.currentTimeMillis()
+        val nowMin = SilentReminderManager.currentMinutesOfDay(now)
+        val shouldShow = SilentReminderManager.shouldSurfaceReminderBanner(
+            settings = settings,
+            dueCount = items.size,
+            nowMillis = now,
+            nowMinutes = nowMin,
+            snoozeUntilMillis = reminderSnoozeUntil.value,
+            lastShownAtMillis = reminderLastShownAt.value,
+            forceCheck = forcePreview
+        )
+        if (shouldShow) {
+            _reminderBannerVisible.value = true
+            viewModelScope.launch {
+                if (!forcePreview) {
+                    repository.recordBannerShown(now)
+                }
+            }
+            val top = items.firstOrNull()
+            if (top != null) {
+                val ms = menuStringsFor(language.value)
+                emitMessage("${ms.bannerPrefix}: ${top.title}")
+            }
+        } else if (!settings.enabled || items.isEmpty()) {
+            _reminderBannerVisible.value = false
+        }
+    }
+
+    fun dismissReminderBanner() {
+        _reminderBannerVisible.value = false
+    }
+
+    fun snoozeRemindersOneHour() {
+        viewModelScope.launch {
+            repository.snoozeRemindersUntil(System.currentTimeMillis() + 60 * 60_000L)
+            _reminderBannerVisible.value = false
+            emitMessage(menuStringsFor(language.value).remindersSnoozedMsg)
+        }
+    }
+
+    fun markReminderDone(id: String) {
+        viewModelScope.launch {
+            repository.markReminderDone(id)
+            emitMessage(menuStringsFor(language.value).reminderDoneMsg)
+            if (dueReminders.value.size <= 1) {
+                _reminderBannerVisible.value = false
+            }
+        }
+    }
+
+    fun clearDoneReminders() {
+        viewModelScope.launch {
+            repository.clearDoneReminders()
         }
     }
 
@@ -238,31 +343,26 @@ class ShopViewModel(
         viewModelScope.launch {
             if (!repository.isCloudConfigured) {
                 emitMessage(
-                    if (language.value == AppLanguage.HI)
-                        "Firebase लॉगिन सक्रिय नहीं है — डेटा अभी केवल फोन में सेव हो रहा है"
-                    else
-                        "Firebase login inactive — data is saved on this phone only"
+                    when (language.value) {
+                        AppLanguage.HI -> "Firebase लॉगिन सक्रिय नहीं है — डेटा अभी केवल फोन में सेव हो रहा है"
+                        AppLanguage.GU -> "Firebase લોગિન ચાલુ નથી — ડેટા ફક્ત ફોનમાં સેવ થાય છે"
+                        AppLanguage.EN -> "Firebase login inactive — data is saved on this phone only"
+                    }
                 )
                 return@launch
             }
             val result = repository.syncNow(currentUserId)
             if (result.isSuccess) {
-                emitMessage(if (language.value == AppLanguage.HI) "क्लाउड सिंक पूर्ण हुआ" else "Cloud sync completed")
-                NotificationHelper.notifySyncStatus(
-                    context = repository.appContext,
-                    isSuccess = true,
-                    detail = "Room & Firestore cloud sync completed successfully.",
-                    forceNotify = true
+                emitMessage(
+                    when (language.value) {
+                        AppLanguage.HI -> "क्लाउड सिंक पूर्ण हुआ"
+                        AppLanguage.GU -> "ક્લાઉડ સિંક પૂર્ણ થયું"
+                        AppLanguage.EN -> "Cloud sync completed"
+                    }
                 )
             } else {
                 val errMsg = result.exceptionOrNull()?.localizedMessage ?: "Sync pending (offline)"
                 emitMessage(errMsg)
-                NotificationHelper.notifySyncStatus(
-                    context = repository.appContext,
-                    isSuccess = false,
-                    detail = errMsg,
-                    forceNotify = true
-                )
             }
         }
     }
@@ -342,18 +442,8 @@ class ShopViewModel(
     }
 
     fun saveSale(sale: SaleEntity) = viewModelScope.launch {
-        val toSave = sale.copy(userId = currentUserId)
-        repository.saveSale(toSave)
+        repository.saveSale(sale.copy(userId = currentUserId))
         emitMessage(if (language.value == AppLanguage.HI) "बिक्री बिल सेव हो गया" else "Sale invoice saved")
-        val computedDue = (toSave.totalAmount - toSave.paidAmount).coerceAtLeast(0.0)
-        if (computedDue > 0.0 || toSave.dueAmount > 0.0) {
-            val due = maxOf(computedDue, toSave.dueAmount)
-            NotificationHelper.notifyUdharReminder(
-                context = repository.appContext,
-                title = "Pending Bill / Udhar Alert",
-                message = "${toSave.invoiceNumber} • ${toSave.customerName} has ${formatRupees(due)} due."
-            )
-        }
     }
 
     fun deleteSale(sale: SaleEntity) = viewModelScope.launch {
@@ -362,16 +452,8 @@ class ShopViewModel(
     }
 
     fun savePayment(payment: PaymentEntity) = viewModelScope.launch {
-        val toSave = payment.copy(userId = currentUserId)
-        repository.savePayment(toSave)
+        repository.savePayment(payment.copy(userId = currentUserId))
         emitMessage(if (language.value == AppLanguage.HI) "भुगतान एंट्री सेव हो गई" else "Payment recorded")
-        if (toSave.type == "GIVEN") {
-            NotificationHelper.notifyUdharReminder(
-                context = repository.appContext,
-                title = "Udhar Entry Recorded",
-                message = "${toSave.customerName.ifBlank { "Customer" }}: ${formatRupees(toSave.amount)} added to Khata."
-            )
-        }
     }
 
     fun deletePayment(payment: PaymentEntity) = viewModelScope.launch {
@@ -408,33 +490,11 @@ class ShopViewModel(
         note: String = ""
     ) = viewModelScope.launch {
         repository.markAttendance(currentUserId, staff, dateKey, status, overtimeHours, advancePaid, note)
-        val statusLabel = when (status) {
-            "PRESENT" -> "Present"
-            "HALF_DAY" -> "Half Day"
-            "ABSENT" -> "Absent"
-            "LEAVE" -> "Leave"
-            else -> status
-        }
-        val advSuffix = if (advancePaid > 0.0) " • Adv ${formatRupees(advancePaid)}" else ""
-        NotificationHelper.notifyStaffOrCarpenter(
-            context = repository.appContext,
-            title = "Staff Attendance Updated",
-            message = "${staff.name}: $statusLabel ($dateKey)$advSuffix",
-            targetRoute = AppRoutes.STAFF
-        )
     }
 
     fun saveCarpenterWork(work: CarpenterWorkEntity) = viewModelScope.launch {
-        val toSave = work.copy(userId = currentUserId)
-        repository.saveCarpenterWork(toSave)
+        repository.saveCarpenterWork(work.copy(userId = currentUserId))
         emitMessage(if (language.value == AppLanguage.HI) "कारपेंटर हिसाब सेव हो गया" else "Carpenter job saved")
-        val pending = (toSave.totalAmount - toSave.paidAmount).coerceAtLeast(0.0)
-        NotificationHelper.notifyStaffOrCarpenter(
-            context = repository.appContext,
-            title = "Carpenter Hisab Saved",
-            message = "${toSave.carpenterName} • ${toSave.workDescription} (Pending: ${formatRupees(pending)})",
-            targetRoute = AppRoutes.CARPENTER
-        )
     }
 
     fun addCarpenterPayout(work: CarpenterWorkEntity, amount: Double) = viewModelScope.launch {
@@ -443,13 +503,6 @@ class ShopViewModel(
         val newStatus = if (newPaid >= work.totalAmount) "COMPLETED" else work.status
         repository.saveCarpenterWork(work.copy(paidAmount = newPaid, status = newStatus))
         emitMessage(if (language.value == AppLanguage.HI) "भुगतान अपडेट हुआ" else "Payout added")
-        val pending = (work.totalAmount - newPaid).coerceAtLeast(0.0)
-        NotificationHelper.notifyStaffOrCarpenter(
-            context = repository.appContext,
-            title = "Carpenter Payout Logged",
-            message = "${work.carpenterName}: Paid ${formatRupees(amount)} (Balance: ${formatRupees(pending)})",
-            targetRoute = AppRoutes.CARPENTER
-        )
     }
 
     fun deleteCarpenterWork(work: CarpenterWorkEntity) = viewModelScope.launch {
@@ -458,25 +511,8 @@ class ShopViewModel(
     }
 
     fun saveMeasurement(measurement: MeasurementEntity) = viewModelScope.launch {
-        val toSave = measurement.copy(userId = currentUserId)
-        repository.saveMeasurement(toSave)
+        repository.saveMeasurement(measurement.copy(userId = currentUserId))
         emitMessage(if (language.value == AppLanguage.HI) "माप सेव हो गया" else "Measurement saved")
-        val typeLabel = if (toSave.category.contains("ALUMINIUM", ignoreCase = true)) {
-            "Aluminium / Domal Window"
-        } else {
-            "SS Railing / Steel"
-        }
-        val targetRoute = if (toSave.category.contains("ALUMINIUM", ignoreCase = true)) {
-            AppRoutes.MEASUREMENTS_BALCONY
-        } else {
-            AppRoutes.MEASUREMENTS
-        }
-        NotificationHelper.notifyMeasurementFollowUp(
-            context = repository.appContext,
-            title = "Site Measurement Saved",
-            message = "$typeLabel • ${toSave.customerName} (${formatRupees(toSave.totalAmount)}) — tap for follow-up.",
-            targetRoute = targetRoute
-        )
     }
 
     fun deleteMeasurement(measurement: MeasurementEntity) = viewModelScope.launch {
@@ -547,15 +583,8 @@ class ShopViewModel(
     }
 
     fun saveCatalogItem(item: CatalogItemEntity) = viewModelScope.launch {
-        val toSave = item.copy(userId = currentUserId)
-        repository.saveCatalogItem(toSave)
+        repository.saveCatalogItem(item.copy(userId = currentUserId))
         emitMessage(if (language.value == AppLanguage.HI) "कैटलॉग उत्पाद सेव हो गया" else "Catalog item saved")
-        NotificationHelper.notifyCatalogOrApkUpdate(
-            context = repository.appContext,
-            title = "Catalog Updated",
-            message = "${toSave.name} (${formatRupees(toSave.pricePerUnit)}) saved in Catalog.",
-            targetRoute = AppRoutes.CATALOG
-        )
     }
 
     fun deleteCatalogItem(item: CatalogItemEntity) = viewModelScope.launch {
@@ -564,15 +593,8 @@ class ShopViewModel(
     }
 
     fun saveEstimate(estimate: InteriorEstimateEntity) = viewModelScope.launch {
-        val toSave = estimate.copy(userId = currentUserId)
-        repository.saveEstimate(toSave)
+        repository.saveEstimate(estimate.copy(userId = currentUserId))
         emitMessage(if (language.value == AppLanguage.HI) "इंटीरियर एस्टीमेट सेव हो गया" else "Interior estimate saved")
-        NotificationHelper.notifyMeasurementFollowUp(
-            context = repository.appContext,
-            title = "PVC Furniture Quotation Ready",
-            message = "${toSave.estimateNumber} • ${toSave.customerName} (${formatRupees(toSave.totalAmount)}) saved.",
-            targetRoute = AppRoutes.ESTIMATES
-        )
     }
 
     fun deleteEstimate(estimate: InteriorEstimateEntity) = viewModelScope.launch {
@@ -639,24 +661,14 @@ class ShopViewModel(
         val result = repository.importBackupJson(currentUserId, rawJson)
         result.onSuccess { count ->
             emitMessage(
-                if (language.value == AppLanguage.HI) "$count रिकॉर्ड सफलतापूर्वक रिस्टोर हुए (कोई डुप्लीकेट नहीं)"
-                else "Restored $count records cleanly (zero duplicates)"
-            )
-            NotificationHelper.notifySyncStatus(
-                context = repository.appContext,
-                isSuccess = true,
-                detail = "Local Room backup restored ($count records, zero duplicates).",
-                forceNotify = true
+                when (language.value) {
+                    AppLanguage.HI -> "$count रिकॉर्ड सफलतापूर्वक रिस्टोर हुए (कोई डुप्लीकेट नहीं)"
+                    AppLanguage.GU -> "$count રેકોર્ડ સફળતાપૂર્વક રિસ્ટોર થયા (કોઈ ડુપ્લિકેટ નહીં)"
+                    AppLanguage.EN -> "Restored $count records cleanly (zero duplicates)"
+                }
             )
         }.onFailure { err ->
-            val msg = err.localizedMessage ?: "Invalid backup file"
-            emitMessage(msg)
-            NotificationHelper.notifySyncStatus(
-                context = repository.appContext,
-                isSuccess = false,
-                detail = "Backup restore failed: $msg",
-                forceNotify = true
-            )
+            emitMessage(err.localizedMessage ?: "Invalid backup file")
         }
     }
 }

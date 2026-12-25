@@ -119,9 +119,9 @@ fun MoreToolsScreen(
         WorkshopModuleTile(
             route = "backup",
             title = s.backupRestore,
-            subtitle = "${s.ownerMode} / ${s.staffMode} • JSON",
-            icon = Icons.Filled.CloudSync,
-            accent = CreditGreen,
+            subtitle = "Profile • Theme • ${s.language.label} • JSON",
+            icon = Icons.Filled.Settings,
+            accent = GoldAccent,
             badge = if (syncStatus.pendingCount > 0) "${syncStatus.pendingCount} ↑" else "OK"
         )
     )

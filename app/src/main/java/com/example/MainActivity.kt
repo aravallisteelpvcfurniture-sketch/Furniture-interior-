@@ -1,15 +1,12 @@
 package com.example
 
-import android.Manifest
 import android.app.Application
-import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -24,6 +21,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -39,16 +39,15 @@ import com.example.data.remote.FirestoreSyncManager
 import com.example.data.repository.ShopRepository
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
+import com.example.localization.menuStringsFor
 import com.example.localization.stringsFor
-import com.example.notifications.NotificationHelper
-import com.example.ui.components.AravalliBrandHeader
-import com.example.ui.screens.*
-import androidx.compose.foundation.background
 import com.example.ui.components.AluminiumDomalCuttingDialog
+import com.example.ui.components.AravalliBrandHeader
+import com.example.ui.components.ReminderBellBadgeButton
+import com.example.ui.components.SilentReminderBanner
+import com.example.ui.components.SilentRemindersQueueSheet
+import com.example.ui.screens.*
 import com.example.ui.theme.AravalliXSaleTheme
-import com.example.ui.theme.CopperBrass
-import com.example.ui.theme.OutfitFontFamily
-import com.example.ui.theme.ReportCanvasCream
 import com.example.viewmodel.ShopViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -80,64 +79,32 @@ private data class TopLevelNavItem(
 )
 
 class MainActivity : ComponentActivity() {
-    private var pendingTargetRoute by mutableStateOf<String?>(null)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase calls
         configureAppCheck(this, intent)
-        NotificationHelper.createNotificationChannel(this)
-        pendingTargetRoute = NotificationHelper.extractTargetRoute(intent)
         enableEdgeToEdge()
         setContent {
-            AravalliXSaleTheme {
-                AravalliXSaleRoot(
-                    pendingRoute = pendingTargetRoute,
-                    onRouteConsumed = { pendingTargetRoute = null }
-                )
-            }
-        }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        NotificationHelper.extractTargetRoute(intent)?.let { route ->
-            pendingTargetRoute = route
+            AravalliXSaleRoot()
         }
     }
 }
 
 @Composable
-fun AravalliXSaleRoot(
-    pendingRoute: String? = null,
-    onRouteConsumed: () -> Unit = {}
-) {
+fun AravalliXSaleRoot() {
     val context = LocalContext.current
     val app = context.applicationContext as Application
     val isFirebaseAvailable = remember(context) {
-        NotificationHelper.isFirebaseConfigured(context)
-    }
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val notifPermissionLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.RequestPermission()
-        ) { _ ->
-            NotificationHelper.markPromptedAtStartup(context)
-        }
-        LaunchedEffect(Unit) {
-            if (!NotificationHelper.hasNotificationPermission(context) &&
-                !NotificationHelper.hasPromptedAtStartup(context)
-            ) {
-                NotificationHelper.markPromptedAtStartup(context)
-                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
+        try {
+            FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
+        } catch (_: Exception) {
+            false
         }
     }
 
     if (!isFirebaseAvailable) {
         // Offline-only fallback when an APK is built externally without google-services.json:
-        // keeps all 17 Room offline features 100% usable instead of crashing on launch.
+        // keeps all Room offline features 100% usable instead of crashing on launch.
         val offlineUid = "local_offline_shop"
         key(offlineUid) {
             val viewModel: ShopViewModel = viewModel(
@@ -149,17 +116,18 @@ fun AravalliXSaleRoot(
                         ShopViewModel(
                             repository = repo,
                             currentUserId = offlineUid,
-                            userDisplayName = "Owner"
+                            userDisplayName = "Harish bhai Patel & Dinesh bhai Patel"
                         )
                     }
                 }
             )
-            AuthenticatedShopShell(
-                viewModel = viewModel,
-                onSignedOut = {},
-                pendingRoute = pendingRoute,
-                onRouteConsumed = onRouteConsumed
-            )
+            val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+            AravalliXSaleTheme(darkTheme = isDarkMode) {
+                AuthenticatedShopShell(
+                    viewModel = viewModel,
+                    onSignedOut = {}
+                )
+            }
         }
         return
     }
@@ -178,16 +146,22 @@ fun AravalliXSaleRoot(
 
     val user = currentUser
     if (user == null) {
-        CompositionLocalProvider(LocalAppStrings provides stringsFor(authScreenLanguage)) {
-            AuthScreen(
-                language = authScreenLanguage,
-                onToggleLanguage = {
-                    authScreenLanguage = if (authScreenLanguage == AppLanguage.HI) AppLanguage.EN else AppLanguage.HI
-                },
-                onAuthSuccess = {
-                    currentUser = auth.currentUser
-                }
-            )
+        AravalliXSaleTheme(darkTheme = false) {
+            CompositionLocalProvider(LocalAppStrings provides stringsFor(authScreenLanguage)) {
+                AuthScreen(
+                    language = authScreenLanguage,
+                    onToggleLanguage = {
+                        authScreenLanguage = when (authScreenLanguage) {
+                            AppLanguage.HI -> AppLanguage.EN
+                            AppLanguage.EN -> AppLanguage.GU
+                            AppLanguage.GU -> AppLanguage.HI
+                        }
+                    },
+                    onAuthSuccess = {
+                        currentUser = auth.currentUser
+                    }
+                )
+            }
         }
     } else {
         key(user.uid) {
@@ -201,17 +175,18 @@ fun AravalliXSaleRoot(
                         ShopViewModel(
                             repository = repo,
                             currentUserId = user.uid,
-                            userDisplayName = user.displayName ?: "Owner"
+                            userDisplayName = user.displayName ?: "Harish bhai Patel & Dinesh bhai Patel"
                         )
                     }
                 }
             )
-            AuthenticatedShopShell(
-                viewModel = viewModel,
-                onSignedOut = { currentUser = null },
-                pendingRoute = pendingRoute,
-                onRouteConsumed = onRouteConsumed
-            )
+            val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+            AravalliXSaleTheme(darkTheme = isDarkMode) {
+                AuthenticatedShopShell(
+                    viewModel = viewModel,
+                    onSignedOut = { currentUser = null }
+                )
+            }
         }
     }
 }
@@ -220,12 +195,17 @@ fun AravalliXSaleRoot(
 @Composable
 private fun AuthenticatedShopShell(
     viewModel: ShopViewModel,
-    onSignedOut: () -> Unit,
-    pendingRoute: String? = null,
-    onRouteConsumed: () -> Unit = {}
+    onSignedOut: () -> Unit
 ) {
     val language by viewModel.language.collectAsStateWithLifecycle()
     val strings = remember(language) { stringsFor(language) }
+    val menuStrings = remember(language) { menuStringsFor(language) }
+    val dueReminders by viewModel.dueReminders.collectAsStateWithLifecycle()
+    val bannerVisible by viewModel.reminderBannerVisible.collectAsStateWithLifecycle()
+    val doneIds by viewModel.reminderDoneIds.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var showReminderSheet by remember { mutableStateOf(false) }
 
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -234,6 +214,17 @@ private fun AuthenticatedShopShell(
         viewModel.snackbarMessage.collect { msg ->
             snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
         }
+    }
+
+    // Re-evaluate silent in-app reminders cleanly on resume (no spam; respects active hours & interval)
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.evaluateSilentReminders(forcePreview = false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val topLevelItems = remember(strings) {
@@ -267,7 +258,7 @@ private fun AuthenticatedShopShell(
         AppRoutes.MEASUREMENTS_BALCONY -> strings.steelRailing
         AppRoutes.ALUMINIUM_DOMAL -> "Aluminium & Domal"
         AppRoutes.ESTIMATES -> strings.interiorEstimate
-        AppRoutes.BACKUP -> strings.backupRestore
+        AppRoutes.BACKUP -> menuStrings.settingsHeader
         AppRoutes.AI_ASSISTANT -> strings.aiAssistantTitle
         else -> strings.appTitle
     }
@@ -285,35 +276,6 @@ private fun AuthenticatedShopShell(
             navController.navigate(route) {
                 launchSingleTop = true
             }
-        }
-    }
-
-    val validRoutes = remember {
-        setOf(
-            AppRoutes.DASHBOARD,
-            AppRoutes.SALES,
-            AppRoutes.KHATA,
-            AppRoutes.CATALOG,
-            AppRoutes.MORE,
-            AppRoutes.REPORTS,
-            AppRoutes.EXPENSES,
-            AppRoutes.STAFF,
-            AppRoutes.CARPENTER,
-            AppRoutes.MEASUREMENTS,
-            AppRoutes.MEASUREMENTS_BALCONY,
-            AppRoutes.ALUMINIUM_DOMAL,
-            AppRoutes.ESTIMATES,
-            AppRoutes.BACKUP,
-            AppRoutes.AI_ASSISTANT
-        )
-    }
-
-    LaunchedEffect(pendingRoute) {
-        if (!pendingRoute.isNullOrBlank()) {
-            if (pendingRoute in validRoutes) {
-                navigateTo(pendingRoute)
-            }
-            onRouteConsumed()
         }
     }
 
@@ -351,20 +313,14 @@ private fun AuthenticatedShopShell(
                                     if (currentRoute == AppRoutes.DASHBOARD) {
                                         AravalliBrandHeader(title = strings.appTitle)
                                     } else {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Text(
-                                                text = topBarTitle,
-                                                style = MaterialTheme.typography.titleLarge.copy(
-                                                    fontFamily = OutfitFontFamily,
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                                        Text(
+                                            text = topBarTitle,
+                                            style = MaterialTheme.typography.titleLarge.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 },
                                 navigationIcon = {
@@ -380,6 +336,12 @@ private fun AuthenticatedShopShell(
                                         }
                                     }
                                 },
+                                actions = {
+                                    ReminderBellBadgeButton(
+                                        dueCount = dueReminders.size,
+                                        onClick = { showReminderSheet = true }
+                                    )
+                                },
                                 colors = TopAppBarDefaults.topAppBarColors(
                                     containerColor = MaterialTheme.colorScheme.surface,
                                     titleContentColor = MaterialTheme.colorScheme.onSurface
@@ -387,8 +349,21 @@ private fun AuthenticatedShopShell(
                             )
                             HorizontalDivider(
                                 thickness = 1.dp,
-                                color = CopperBrass.copy(alpha = 0.16f)
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                             )
+                            AnimatedVisibility(visible = bannerVisible && dueReminders.isNotEmpty()) {
+                                dueReminders.firstOrNull()?.let { topItem ->
+                                    SilentReminderBanner(
+                                        topItem = topItem,
+                                        totalCount = dueReminders.size,
+                                        strings = menuStrings,
+                                        onOpenQueue = { showReminderSheet = true },
+                                        onSnooze1h = { viewModel.snoozeRemindersOneHour() },
+                                        onMarkDone = { viewModel.markReminderDone(topItem.id) },
+                                        onDismiss = { viewModel.dismissReminderBanner() }
+                                    )
+                                }
+                            }
                         }
                     },
                     bottomBar = {
@@ -467,7 +442,7 @@ private fun AuthenticatedShopShell(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(ReportCanvasCream)
+                                    .background(MaterialTheme.colorScheme.background)
                             ) {
                                 AluminiumDomalCuttingDialog(
                                     shop = shop,
@@ -491,5 +466,28 @@ private fun AuthenticatedShopShell(
                 }
             }
         }
+    }
+
+    if (showReminderSheet) {
+        SilentRemindersQueueSheet(
+            items = dueReminders,
+            hasDismissedItems = doneIds.isNotEmpty(),
+            strings = menuStrings,
+            onItemClick = { item ->
+                showReminderSheet = false
+                navigateTo(item.targetRoute)
+            },
+            onSnooze1h = {
+                viewModel.snoozeRemindersOneHour()
+                showReminderSheet = false
+            },
+            onMarkDone = { id ->
+                viewModel.markReminderDone(id)
+            },
+            onClearDone = {
+                viewModel.clearDoneReminders()
+            },
+            onDismiss = { showReminderSheet = false }
+        )
     }
 }

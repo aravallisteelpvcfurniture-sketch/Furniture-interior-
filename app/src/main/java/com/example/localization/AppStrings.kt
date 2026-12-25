@@ -3,8 +3,9 @@ package com.example.localization
 import androidx.compose.runtime.compositionLocalOf
 
 enum class AppLanguage(val code: String, val label: String) {
+    HI("hi", "हिन्दी"),
     EN("en", "EN"),
-    HI("hi", "हिन्दी")
+    GU("gu", "ગુજરાતી")
 }
 
 data class AppStrings(
@@ -322,12 +323,12 @@ val EnglishStrings = AppStrings(
     wardrobeTv = "Wardrobe & TV Unit",
     layoutType = "Layout",
     materialGrade = "Material Grade",
-    backupRestore = "Backup, Restore & Role",
+    backupRestore = "Menu & Settings",
     cloudBackupTitle = "Firebase Auto Cloud Sync",
     localBackupTitle = "Local File Backup & Restore",
     exportJsonBackup = "Export Backup (.json)",
     importJsonBackup = "Restore from File (.json)",
-    shopProfileSettings = "Shop Profile & GST",
+    shopProfileSettings = "Business Profile",
     ownerPinSetting = "Owner Security PIN",
     moreToolsTitle = "Workshop & Management",
     aiAssistantTitle = "AI Shop Assistant",
@@ -481,12 +482,12 @@ val HindiStrings = AppStrings(
     wardrobeTv = "वार्डरोब और टीवी यूनिट",
     layoutType = "लेआउट",
     materialGrade = "मटेरियल ग्रेड",
-    backupRestore = "बैकअप, रिस्टोर और लॉगिन",
+    backupRestore = "मेनू और सेटिंग्स",
     cloudBackupTitle = "Firebase ऑटो क्लाउड सिंक",
     localBackupTitle = "लोकल फ़ाइल बैकअप व रिस्टोर",
     exportJsonBackup = "बैकअप एक्सपोर्ट करें (.json)",
     importJsonBackup = "फ़ाइल से रिस्टोर करें (.json)",
-    shopProfileSettings = "दुकान प्रोफ़ाइल और GST",
+    shopProfileSettings = "बिजनेस प्रोफ़ाइल",
     ownerPinSetting = "ओनर सिक्योरिटी पिन",
     moreToolsTitle = "वर्कशॉप और प्रबंधन",
     aiAssistantTitle = "AI शॉप सहायक",
@@ -501,7 +502,10 @@ val HindiStrings = AppStrings(
     aiThinking = "आपकी दुकान का डेटा विश्लेषण हो रहा है..."
 )
 
-fun stringsFor(language: AppLanguage): AppStrings =
-    if (language == AppLanguage.HI) HindiStrings else EnglishStrings
+fun stringsFor(language: AppLanguage): AppStrings = when (language) {
+    AppLanguage.HI -> HindiStrings
+    AppLanguage.GU -> GujaratiStrings
+    AppLanguage.EN -> EnglishStrings
+}
 
 val LocalAppStrings = compositionLocalOf { EnglishStrings }
