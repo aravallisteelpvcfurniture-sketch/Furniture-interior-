@@ -174,11 +174,13 @@ fun ReminderBellBadgeButton(
                     Badge(
                         containerColor = CrispAlertRed,
                         contentColor = Color.White,
-                        modifier = Modifier.testTag("top_bar_reminder_badge")
+                        modifier = Modifier
+                            .border(1.2.dp, Color.White.copy(alpha = 0.90f), CircleShape)
+                            .testTag("top_bar_reminder_badge")
                     ) {
                         Text(
                             text = badgeLabel,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1
                         )
                     }
@@ -188,17 +190,17 @@ fun ReminderBellBadgeButton(
             if (showContainer) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .border(1.dp, Color(0xFFD4AF37).copy(alpha = 0.65f), CircleShape),
+                        .background(Color(0xFF94A3B8).copy(alpha = 0.34f))
+                        .border(1.3.dp, Color.White.copy(alpha = 0.62f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (dueCount > 0) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
+                        imageVector = Icons.Filled.NotificationsNone,
                         contentDescription = "Business Reminders",
                         tint = iconTint,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(23.dp)
                     )
                 }
             } else {

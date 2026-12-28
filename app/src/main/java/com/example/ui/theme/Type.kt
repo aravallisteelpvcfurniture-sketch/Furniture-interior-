@@ -2,149 +2,129 @@ package com.example.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.localization.AppLanguage
 
-val OutfitFontFamily = FontFamily(
-    Font(R.font.outfit, FontWeight.Normal),
-    Font(R.font.outfit, FontWeight.Medium),
-    Font(R.font.outfit, FontWeight.SemiBold),
-    Font(R.font.outfit, FontWeight.Bold)
-)
+// Native high-DPI system sans-serif stack provides genuine hinted weights (400/500/600/700/800/900)
+// for Latin (English), Devanagari (Hindi), and Gujarati — eliminating faux-bold blur completely.
+val CrispDisplayFontFamily: FontFamily = FontFamily.SansSerif
+val CrispBodyFontFamily: FontFamily = FontFamily.SansSerif
 
-val PlusJakartaSansFontFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
-)
+// Kept as crisp aliases for any existing references
+val OutfitFontFamily: FontFamily = CrispDisplayFontFamily
+val PlusJakartaSansFontFamily: FontFamily = CrispBodyFontFamily
+val JetBrainsMonoFontFamily: FontFamily = FontFamily.SansSerif
+val NotoSansDevanagariFontFamily: FontFamily = CrispBodyFontFamily
+val NotoSansGujaratiFontFamily: FontFamily = CrispBodyFontFamily
 
-val JetBrainsMonoFontFamily = FontFamily(
-    Font(R.font.jetbrains_mono, FontWeight.Normal),
-    Font(R.font.jetbrains_mono, FontWeight.Medium),
-    Font(R.font.jetbrains_mono, FontWeight.Bold)
-)
-
-val NotoSansDevanagariFontFamily = FontFamily(
-    Font(R.font.noto_sans_devanagari, FontWeight.Normal),
-    Font(R.font.noto_sans_devanagari, FontWeight.Medium),
-    Font(R.font.noto_sans_devanagari, FontWeight.SemiBold),
-    Font(R.font.noto_sans_devanagari, FontWeight.Bold)
-)
-
-val NotoSansGujaratiFontFamily = FontFamily(
-    Font(R.font.noto_sans_gujarati, FontWeight.Normal),
-    Font(R.font.noto_sans_gujarati, FontWeight.Medium),
-    Font(R.font.noto_sans_gujarati, FontWeight.SemiBold),
-    Font(R.font.noto_sans_gujarati, FontWeight.Bold)
-)
-
-// High-contrast KPI numerals (20-22sp bold, tabular)
+// Razor-sharp tabular KPI numerals (21sp ExtraBold/Bold, zero faux-bold distortion)
 val MonoMetricLarge = TextStyle(
-    fontFamily = JetBrainsMonoFontFamily,
-    fontWeight = FontWeight.Bold,
+    fontFamily = CrispDisplayFontFamily,
+    fontWeight = FontWeight.ExtraBold,
     fontSize = 21.sp,
-    lineHeight = 26.sp,
+    lineHeight = 25.sp,
+    letterSpacing = (-0.3).sp,
     fontFeatureSettings = "tnum"
 )
 
 val MonoMetricMedium = TextStyle(
-    fontFamily = JetBrainsMonoFontFamily,
-    fontWeight = FontWeight.SemiBold,
+    fontFamily = CrispDisplayFontFamily,
+    fontWeight = FontWeight.Bold,
     fontSize = 15.sp,
     lineHeight = 20.sp,
+    letterSpacing = (-0.15).sp,
     fontFeatureSettings = "tnum"
 )
 
 fun typographyFor(language: AppLanguage): Typography {
-    val displayFamily = when (language) {
-        AppLanguage.HI -> NotoSansDevanagariFontFamily
-        AppLanguage.GU -> NotoSansGujaratiFontFamily
-        AppLanguage.EN -> OutfitFontFamily
-    }
-    val bodyFamily = when (language) {
-        AppLanguage.HI -> NotoSansDevanagariFontFamily
-        AppLanguage.GU -> NotoSansGujaratiFontFamily
-        AppLanguage.EN -> PlusJakartaSansFontFamily
-    }
+    // System variable sans-serif renders genuine bold Hindi, Gujarati, and English glyphs crisply
+    val extraLineBoost = if (language == AppLanguage.HI || language == AppLanguage.GU) 2 else 0
     return Typography(
         displayLarge = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.Bold,
+            fontFamily = CrispDisplayFontFamily,
+            fontWeight = FontWeight.ExtraBold,
             fontSize = 32.sp,
-            lineHeight = 38.sp,
-            letterSpacing = (-0.4).sp
+            lineHeight = (38 + extraLineBoost).sp,
+            letterSpacing = (-0.5).sp
         ),
         headlineLarge = TextStyle(
-            fontFamily = displayFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 24.sp,
-            lineHeight = 30.sp,
-            letterSpacing = (-0.2).sp
+            fontFamily = CrispDisplayFontFamily,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 25.sp,
+            lineHeight = (30 + extraLineBoost).sp,
+            letterSpacing = (-0.3).sp
         ),
         headlineMedium = TextStyle(
-            fontFamily = displayFamily,
+            fontFamily = CrispDisplayFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 21.sp,
-            lineHeight = 27.sp
+            lineHeight = (27 + extraLineBoost).sp,
+            letterSpacing = (-0.2).sp
         ),
         titleLarge = TextStyle(
-            fontFamily = displayFamily,
+            fontFamily = CrispDisplayFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 18.sp,
-            lineHeight = 24.sp
+            fontSize = 19.sp,
+            lineHeight = (24 + extraLineBoost).sp,
+            letterSpacing = (-0.15).sp
         ),
         titleMedium = TextStyle(
-            fontFamily = bodyFamily,
+            fontFamily = CrispBodyFontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 16.sp,
-            lineHeight = 22.sp
+            lineHeight = (22 + extraLineBoost).sp,
+            letterSpacing = 0.sp
         ),
         titleSmall = TextStyle(
-            fontFamily = bodyFamily,
+            fontFamily = CrispBodyFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp,
-            lineHeight = 20.sp
+            lineHeight = (20 + extraLineBoost).sp,
+            letterSpacing = 0.sp
         ),
         bodyLarge = TextStyle(
-            fontFamily = bodyFamily,
-            fontWeight = FontWeight.Normal,
+            fontFamily = CrispBodyFontFamily,
+            fontWeight = FontWeight.Medium,
             fontSize = 15.sp,
-            lineHeight = 22.sp
+            lineHeight = (22 + extraLineBoost).sp,
+            letterSpacing = 0.sp
         ),
         bodyMedium = TextStyle(
-            fontFamily = bodyFamily,
+            fontFamily = CrispBodyFontFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 14.sp,
-            lineHeight = 20.sp
+            lineHeight = (20 + extraLineBoost).sp,
+            letterSpacing = 0.1.sp
         ),
         bodySmall = TextStyle(
-            fontFamily = bodyFamily,
-            fontWeight = FontWeight.Normal,
+            fontFamily = CrispBodyFontFamily,
+            fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
-            lineHeight = 17.sp
+            lineHeight = (17 + extraLineBoost).sp,
+            letterSpacing = 0.1.sp
         ),
         labelLarge = TextStyle(
-            fontFamily = bodyFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = CrispBodyFontFamily,
+            fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
-            lineHeight = 19.sp
+            lineHeight = (19 + extraLineBoost).sp,
+            letterSpacing = 0.1.sp
         ),
         labelMedium = TextStyle(
-            fontFamily = bodyFamily,
+            fontFamily = CrispBodyFontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp,
-            lineHeight = 17.sp
+            lineHeight = (17 + extraLineBoost).sp,
+            letterSpacing = 0.1.sp
         ),
         labelSmall = TextStyle(
-            fontFamily = bodyFamily,
-            fontWeight = FontWeight.Medium,
+            fontFamily = CrispBodyFontFamily,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp,
-            lineHeight = 14.sp
+            lineHeight = (14 + extraLineBoost).sp,
+            letterSpacing = 0.15.sp
         )
     )
 }
