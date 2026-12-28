@@ -116,8 +116,12 @@ fun EspressoTopBar(
     }
 }
 
+val DarkSlateMetallicHorizontalGradient = Brush.horizontalGradient(
+    colors = listOf(Color(0xFF0B1526), Color(0xFF13233A), Color(0xFF1D3557))
+)
+
 /**
- * Floating rounded Blue + Morning Glory pill bottom navigation bar with Brushed Gold active accents
+ * Floating rounded dark slate-blue pill bottom navigation bar with thin brushed gold border
  * and a Crisp Red (#EF4444) numeric badge on the Reminders tab (hidden at 0, capped at 99+).
  */
 @Composable
@@ -141,12 +145,12 @@ fun EspressoFloatingPillBottomNav(
                 .shadow(
                     elevation = 14.dp,
                     shape = RoundedCornerShape(32.dp),
-                    ambientColor = MorningGloryBlueDark.copy(alpha = 0.42f),
-                    spotColor = MorningGloryBlue.copy(alpha = 0.50f)
+                    ambientColor = Color(0xFF0B1526).copy(alpha = 0.50f),
+                    spotColor = Color(0xFF0B1526).copy(alpha = 0.58f)
                 )
                 .border(
                     width = 1.dp,
-                    color = BrushedGold.copy(alpha = 0.65f),
+                    color = BrushedGold.copy(alpha = 0.72f),
                     shape = RoundedCornerShape(32.dp)
                 ),
             shape = RoundedCornerShape(32.dp),
@@ -155,7 +159,7 @@ fun EspressoFloatingPillBottomNav(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MorningGloryHorizontalGradient)
+                    .background(DarkSlateMetallicHorizontalGradient)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
