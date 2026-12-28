@@ -55,35 +55,57 @@ val DarkTextPrimary = Color(0xFFF8FAFC)
 val DarkTextSecondary = Color(0xFF94A3B8)
 
 // Minimalist Menu & Settings Gold Palette
-val GoldAccent = Color(0xFFC5A059)
-val GoldAccentLight = Color(0xFFDEC17D)
-val GoldContainerLight = Color(0xFFF6EFE0)
-val OnGoldContainerLight = Color(0xFF3E2908)
-val GoldContainerDark = Color(0xFF3B2814)
-val OnGoldContainerDark = Color(0xFFF3DFAF)
-val LightSettingsCanvas = Color(0xFFF7F4EC)
+val GoldAccent = Color(0xFFD4AF37)
+val GoldAccentLight = Color(0xFFF0D46E)
+val GoldContainerLight = Color(0xFFFDF6DC)
+val OnGoldContainerLight = Color(0xFF4A3600)
+val GoldContainerDark = Color(0xFF3A2D0B)
+val OnGoldContainerDark = Color(0xFFF5DF92)
+val LightSettingsCanvas = Color(0xFFF4F9FF)
 
-// Finalized Espresso Bronze + Warm Ivory Dashboard Tokens
-val EspressoBronzeStart = Color(0xFF3B2314)
-val EspressoBronzeMid = Color(0xFF2F1B0F)
-val EspressoBronzeEnd = Color(0xFF24140B)
-val WarmIvoryCanvas = Color(0xFFF7F4EC)
-val WarmCardBorder = Color(0xFFE6DEC8)
-val WarmPillSurface = Color(0xFFEFE9DA)
-val BrushedGold = Color(0xFFC5A059)
-val BrushedGoldLight = Color(0xFFDEC17D)
-val EspressoInk = Color(0xFF1F140E)
-val EspressoMutedText = Color(0xFF6B5A4D)
+// Finalized Blue + Morning Glory Dashboard Tokens
+val MorningGloryBlueDark = Color(0xFF1565C0)
+val MorningGloryBlue = Color(0xFF2962FF)
+val MorningGlorySky = Color(0xFF3B82F6)
+val SoftSkySurface = Color(0xFFE0F2FE)
+val SoftSkyBorder = Color(0xFFBAE6FD)
+val MorningGloryCanvas = Color(0xFFF0F7FF)
+val MorningGloryCardBorder = Color(0xFFCDE3F8)
+val MorningGloryInk = Color(0xFF0C1E35)
+val MorningGloryMutedText = Color(0xFF4B647D)
+val BrushedGold = Color(0xFFD4AF37)
+val BrushedGoldLight = Color(0xFFF0D46E)
+val OnBrushedGold = Color(0xFF172554)
 val CrispAlertRed = Color(0xFFEF4444)
 val CrispAlertRedBg = Color(0xFFFEE2E2)
-val HeroBronzeOverlayStart = Color(0xEE24140B)
-val HeroBronzeOverlayMid = Color(0xB83B2314)
-val HeroBronzeOverlayEnd = Color(0x4524140B)
+val HeroMorningGloryStart = Color(0xE81565C0)
+val HeroMorningGloryMid = Color(0xC22962FF)
+val HeroMorningGloryEnd = Color(0x663B82F6)
 
-// Warm Espresso Dark Mode Surfaces
-val EspressoDarkCanvas = Color(0xFF150E0A)
-val EspressoDarkSurface = Color(0xFF221610)
-val EspressoDarkSurfaceHigh = Color(0xFF2F1F16)
-val EspressoDarkOutline = Color(0xFF473225)
-val EspressoDarkTextPrimary = Color(0xFFFAF5EC)
-val EspressoDarkTextSecondary = Color(0xFFC8B8A6)
+// Blue + Morning Glory Dark Mode Surfaces
+val MorningGloryDarkCanvas = Color(0xFF0A1424)
+val MorningGloryDarkSurface = Color(0xFF122138)
+val MorningGloryDarkSurfaceHigh = Color(0xFF1B3050)
+val MorningGloryDarkOutline = Color(0xFF29436B)
+val MorningGloryDarkTextPrimary = Color(0xFFF1F6FC)
+val MorningGloryDarkTextSecondary = Color(0xFF9EB5D1)
+
+// Semantic Aliases mapped to Blue + Morning Glory so existing screens stay unified
+val EspressoBronzeStart = MorningGloryBlueDark
+val EspressoBronzeMid = MorningGloryBlue
+val EspressoBronzeEnd = MorningGlorySky
+val WarmIvoryCanvas = MorningGloryCanvas
+val WarmCardBorder = MorningGloryCardBorder
+val WarmPillSurface = SoftSkySurface
+val EspressoInk = MorningGloryInk
+val EspressoMutedText = MorningGloryMutedText
+val HeroBronzeOverlayStart = HeroMorningGloryStart
+val HeroBronzeOverlayMid = HeroMorningGloryMid
+val HeroBronzeOverlayEnd = HeroMorningGloryEnd
+val EspressoDarkCanvas = MorningGloryDarkCanvas
+val EspressoDarkSurface = MorningGloryDarkSurface
+val EspressoDarkSurfaceHigh = MorningGloryDarkSurfaceHigh
+val EspressoDarkOutline = MorningGloryDarkOutline
+val EspressoDarkTextPrimary = MorningGloryDarkTextPrimary
+val EspressoDarkTextSecondary = MorningGloryDarkTextSecondary
+

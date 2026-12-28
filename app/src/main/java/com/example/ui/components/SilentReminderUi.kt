@@ -191,7 +191,7 @@ fun ReminderBellBadgeButton(
                         .size(38.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.12f))
-                        .border(1.dp, Color(0xFFC5A059).copy(alpha = 0.45f), CircleShape),
+                        .border(1.dp, Color(0xFFD4AF37).copy(alpha = 0.65f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

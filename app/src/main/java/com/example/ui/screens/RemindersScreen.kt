@@ -148,7 +148,7 @@ fun RemindersScreen(
                         },
                         modifier = Modifier.heightIn(min = 48.dp),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = EspressoBronzeStart,
+                            selectedContainerColor = MorningGloryBlueDark,
                             selectedLabelColor = BrushedGoldLight
                         ),
                         border = FilterChipDefaults.filterChipBorder(
@@ -359,6 +359,6 @@ private data class ReminderVisual(
 private fun reminderVisuals(category: ReminderCategory): ReminderVisual = when (category) {
     ReminderCategory.UDHAR_DUE -> ReminderVisual(CrispAlertRed, CrispAlertRedBg, Icons.Filled.AccountBalanceWallet)
     ReminderCategory.PENDING_MEASUREMENTS -> ReminderVisual(BrushedGold, GoldContainerLight, Icons.Filled.Straighten)
-    ReminderCategory.UNSHARED_PDF_BILLS -> ReminderVisual(EspressoBronzeStart, WarmPillSurface, Icons.Filled.PictureAsPdf)
+    ReminderCategory.UNSHARED_PDF_BILLS -> ReminderVisual(MorningGloryBlueDark, SoftSkySurface, Icons.Filled.PictureAsPdf)
     ReminderCategory.SYNC_STATUS -> ReminderVisual(SyncOnlineTeal, SyncOnlineBg, Icons.Filled.CloudSync)
 }

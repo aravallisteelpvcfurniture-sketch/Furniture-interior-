@@ -62,7 +62,7 @@ import com.example.ui.screens.*
 import com.example.ui.theme.AravalliXSaleTheme
 import com.example.ui.theme.BrushedGoldLight
 import com.example.ui.theme.CrispAlertRed
-import com.example.ui.theme.EspressoBronzeStart
+import com.example.ui.theme.MorningGloryBlueDark
 import com.example.viewmodel.ShopViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
         // Create dedicated business reminders notification channel safely on startup
         ReminderNotificationHelper.ensureChannel(this)
         pendingNotificationRoute.value = ReminderNotificationHelper.extractTargetRoute(intent)
-        // Edge-to-edge with crisp white status-bar icons directly over the Espresso Bronze header
+        // Edge-to-edge with crisp white status-bar icons directly over the Blue + Morning Glory header
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
@@ -375,7 +375,7 @@ private fun AuthenticatedShopShell(
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useNavRail) {
                     NavigationRail(
-                        containerColor = EspressoBronzeStart,
+                        containerColor = MorningGloryBlueDark,
                         contentColor = Color.White,
                         modifier = Modifier.fillMaxHeight()
                     ) {

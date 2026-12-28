@@ -62,7 +62,7 @@ fun MoreToolsScreen(
             title = s.customerSales,
             subtitle = "PDF Bills • WhatsApp Share",
             icon = Icons.Filled.ReceiptLong,
-            accent = EspressoBronzeStart,
+            accent = MorningGloryBlueDark,
             badge = "${sales.size}"
         ),
         WorkshopModuleTile(

@@ -40,16 +40,20 @@ data class PillNavTab(
     val badgeCount: Int = 0
 )
 
-val EspressoBronzeGradient = Brush.verticalGradient(
-    colors = listOf(EspressoBronzeStart, EspressoBronzeEnd)
+val MorningGloryGradient = Brush.verticalGradient(
+    colors = listOf(MorningGloryBlueDark, MorningGloryBlue)
 )
 
-val EspressoBronzeHorizontalGradient = Brush.horizontalGradient(
-    colors = listOf(EspressoBronzeStart, EspressoBronzeMid, EspressoBronzeEnd)
+val MorningGloryHorizontalGradient = Brush.horizontalGradient(
+    colors = listOf(MorningGloryBlueDark, MorningGloryBlue, MorningGlorySky)
 )
+
+// Backwards-compatible aliases
+val EspressoBronzeGradient = MorningGloryGradient
+val EspressoBronzeHorizontalGradient = MorningGloryHorizontalGradient
 
 /**
- * Edge-to-edge Espresso Bronze gradient top bar for non-dashboard screens.
+ * Edge-to-edge Blue + Morning Glory gradient top bar for non-dashboard screens.
  * Draws directly behind the system status bar so there is zero white gap.
  */
 @Composable
@@ -65,8 +69,8 @@ fun EspressoTopBar(
         modifier = modifier
             .fillMaxWidth()
             .background(
-                brush = EspressoBronzeGradient,
-                shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+                brush = MorningGloryGradient,
+                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
             )
             .windowInsetsPadding(WindowInsets.statusBars)
     ) {
@@ -105,7 +109,7 @@ fun EspressoTopBar(
             ReminderBellBadgeButton(
                 dueCount = unreadReminderCount,
                 onClick = onBellClick,
-                iconTint = BrushedGoldLight,
+                iconTint = Color.White,
                 showContainer = true
             )
         }
@@ -113,7 +117,7 @@ fun EspressoTopBar(
 }
 
 /**
- * Floating rounded Espresso Bronze pill bottom navigation bar with Brushed Gold active accents
+ * Floating rounded Blue + Morning Glory pill bottom navigation bar with Brushed Gold active accents
  * and a Crisp Red (#EF4444) numeric badge on the Reminders tab (hidden at 0, capped at 99+).
  */
 @Composable
@@ -137,12 +141,12 @@ fun EspressoFloatingPillBottomNav(
                 .shadow(
                     elevation = 14.dp,
                     shape = RoundedCornerShape(32.dp),
-                    ambientColor = EspressoBronzeEnd.copy(alpha = 0.45f),
-                    spotColor = EspressoBronzeEnd.copy(alpha = 0.55f)
+                    ambientColor = MorningGloryBlueDark.copy(alpha = 0.42f),
+                    spotColor = MorningGloryBlue.copy(alpha = 0.50f)
                 )
                 .border(
                     width = 1.dp,
-                    color = BrushedGold.copy(alpha = 0.48f),
+                    color = BrushedGold.copy(alpha = 0.65f),
                     shape = RoundedCornerShape(32.dp)
                 ),
             shape = RoundedCornerShape(32.dp),
@@ -151,7 +155,7 @@ fun EspressoFloatingPillBottomNav(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(EspressoBronzeHorizontalGradient)
+                    .background(MorningGloryHorizontalGradient)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
@@ -160,11 +164,11 @@ fun EspressoFloatingPillBottomNav(
                     val isSelected = currentRoute == tab.route ||
                         (tab.route == "dashboard" && currentRoute == "home")
                     val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) BrushedGoldLight else Color.White.copy(alpha = 0.72f),
+                        targetValue = if (isSelected) BrushedGoldLight else Color.White.copy(alpha = 0.80f),
                         label = "nav_content_color"
                     )
                     val indicatorColor by animateColorAsState(
-                        targetValue = if (isSelected) BrushedGold.copy(alpha = 0.22f) else Color.Transparent,
+                        targetValue = if (isSelected) Color.White.copy(alpha = 0.16f) else Color.Transparent,
                         label = "nav_indicator_color"
                     )
                     val badgeLabel = SilentReminderManager.badgeCountLabel(tab.badgeCount)
@@ -177,8 +181,8 @@ fun EspressoFloatingPillBottomNav(
                             .clip(RoundedCornerShape(24.dp))
                             .background(indicatorColor)
                             .border(
-                                width = if (isSelected) 0.8.dp else 0.dp,
-                                color = if (isSelected) BrushedGold.copy(alpha = 0.55f) else Color.Transparent,
+                                width = if (isSelected) 1.dp else 0.dp,
+                                color = if (isSelected) BrushedGold.copy(alpha = 0.72f) else Color.Transparent,
                                 shape = RoundedCornerShape(24.dp)
                             )
                             .clickable(

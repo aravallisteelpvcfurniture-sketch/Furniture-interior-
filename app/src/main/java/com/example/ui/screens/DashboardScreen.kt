@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import android.os.Build
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,7 +21,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
@@ -23,15 +28,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +49,6 @@ import com.example.R
 import com.example.localization.AppLanguage
 import com.example.localization.menuStringsFor
 import com.example.ui.components.BusinessLogoAvatar
-import com.example.ui.components.EspressoBronzeGradient
 import com.example.ui.components.RedNumericBadge
 import com.example.ui.components.ReminderBellBadgeButton
 import com.example.ui.theme.*
@@ -53,6 +58,7 @@ import com.example.viewmodel.ShopViewModel
 import java.util.Calendar
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private data class HeroSlide(
     val title: String,
@@ -67,118 +73,131 @@ private data class DashboardQuickTile(
     val icon: ImageVector,
     val iconTint: Color,
     val iconBg: Color,
-    val route: String
-)
-
-private data class SearchMatchItem(
-    val id: String,
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val route: String
+    val route: String,
+    val subtitle: String? = null
 )
 
 private data class DashboardStrings(
     val brandTitle: String,
-    val brandSubtitle: String,
-    val searchHint: String,
     val todaySales: String,
     val pendingUdhar: String,
     val siteMeasurements: String,
+    val siteMeasurementsSub: String,
     val pdfBills: String,
     val whatsappReady: String,
     val dueSuffix: String,
-    val pendingSuffix: String,
     val quickActionsTitle: String,
     val remindersTitle: String,
     val viewAll: String,
     val newEstimateCta: String,
-    val tileSs304: String,
-    val tileDomal: String,
-    val tilePvc: String,
-    val tilePdfBills: String,
-    val tileHisab: String,
-    val tileProfile: String,
-    val noMatches: String,
+    val tileRailing: String,
+    val tileWindows: String,
+    val tilePvcFurniture: String,
+    val tileStaff: String,
+    val tileCarpenter: String,
+    val tileReport: String,
+    val tileAiAssistant: String,
+    val tileAiSubtitle: String,
     val totalPrefix: String,
-    val billsTodaySuffix: String
+    val billsTodaySuffix: String,
+    val heroPrimaryTitle: String,
+    val heroPrimarySubtitle: String,
+    val heroSecondaryTitle: String,
+    val heroSecondarySubtitle: String,
+    val heroThirdTitle: String,
+    val heroThirdSubtitle: String
 )
 
 private fun dashboardStringsFor(lang: AppLanguage): DashboardStrings = when (lang) {
     AppLanguage.HI -> DashboardStrings(
         brandTitle = "Aravalli Steel & PVC",
-        brandSubtitle = "मोडासा • हरीश व दिनेश पटेल",
-        searchHint = "ग्राहक, SS 304 रेलिंग, Domal, PVC...",
         todaySales = "आज की बिक्री",
         pendingUdhar = "बकाया उधार",
         siteMeasurements = "साइट माप",
+        siteMeasurementsSub = "SS 304 / PVC",
         pdfBills = "PDF बिल",
         whatsappReady = "WhatsApp रेडी",
         dueSuffix = "बाकी",
-        pendingSuffix = "पेंडिंग",
         quickActionsTitle = "त्वरित कार्य",
         remindersTitle = "रिमाइंडर",
         viewAll = "सभी देखें",
         newEstimateCta = "नया एस्टीमेट",
-        tileSs304 = "SS 304",
-        tileDomal = "Domal",
-        tilePvc = "PVC",
-        tilePdfBills = "PDF बिल",
-        tileHisab = "हिसाब",
-        tileProfile = "प्रोफ़ाइल",
-        noMatches = "कोई मिलता रिकॉर्ड नहीं मिला",
+        tileRailing = "रेलिंग",
+        tileWindows = "खिड़कियाँ",
+        tilePvcFurniture = "PVC फ़र्नीचर",
+        tileStaff = "स्टाफ़",
+        tileCarpenter = "कारपेंटर",
+        tileReport = "दैनिक/मासिक रिपोर्ट",
+        tileAiAssistant = "AI शॉप असिस्टेंट",
+        tileAiSubtitle = "कोटेशन, रेट और स्मार्ट बिज़नेस मदद",
         totalPrefix = "कुल",
-        billsTodaySuffix = "बिल आज"
+        billsTodaySuffix = "बिल आज",
+        heroPrimaryTitle = "SS 304 रेलिंग और PVC किचन",
+        heroPrimarySubtitle = "12mm ग्लास • त्वरित एस्टीमेट",
+        heroSecondaryTitle = "Domal विंडो और 12mm ग्लास",
+        heroSecondarySubtitle = "12 / 16 फ़ीट पाइप • PDF लिस्ट",
+        heroThirdTitle = "मॉड्यूलर PVC किचन",
+        heroThirdSubtitle = "वाटरप्रूफ़ Realplast और RAMA शीट"
     )
     AppLanguage.GU -> DashboardStrings(
         brandTitle = "Aravalli Steel & PVC",
-        brandSubtitle = "મોડાસા • હરીશ અને દિનેશ પટેલ",
-        searchHint = "ગ્રાહક, SS 304 રેલિંગ, Domal, PVC...",
         todaySales = "આજનું વેચાણ",
         pendingUdhar = "બાકી ઉધાર",
         siteMeasurements = "સાઇટ માપ",
+        siteMeasurementsSub = "SS 304 / PVC",
         pdfBills = "PDF બિલ",
         whatsappReady = "WhatsApp રેડી",
         dueSuffix = "બાકી",
-        pendingSuffix = "પેન્ડિંગ",
         quickActionsTitle = "ઝડપી કાર્યો",
         remindersTitle = "રિમાઇન્ડર",
         viewAll = "બધા જુઓ",
         newEstimateCta = "નવો એસ્ટિમેટ",
-        tileSs304 = "SS 304",
-        tileDomal = "Domal",
-        tilePvc = "PVC",
-        tilePdfBills = "PDF બિલ",
-        tileHisab = "હિસાબ",
-        tileProfile = "પ્રોફાઇલ",
-        noMatches = "કોઈ મળતો રેકોર્ડ મળ્યો નથી",
+        tileRailing = "રેલિંગ",
+        tileWindows = "બારીઓ",
+        tilePvcFurniture = "PVC ફર્નિચર",
+        tileStaff = "સ્ટાફ",
+        tileCarpenter = "કારપેન્ટર",
+        tileReport = "દૈનિક/માસિક રિપોર્ટ",
+        tileAiAssistant = "AI શોપ આસિસ્ટન્ટ",
+        tileAiSubtitle = "ક્વોટેશન, રેટ અને સ્માર્ટ બિઝનેસ મદદ",
         totalPrefix = "કુલ",
-        billsTodaySuffix = "બિલ આજે"
+        billsTodaySuffix = "બિલ આજે",
+        heroPrimaryTitle = "SS 304 રેલિંગ અને PVC કિચન",
+        heroPrimarySubtitle = "12mm ગ્લાસ • ઝડપી એસ્ટિમેટ",
+        heroSecondaryTitle = "Domal વિન્ડો અને 12mm ગ્લાસ",
+        heroSecondarySubtitle = "12 / 16 ફૂટ પાઇપ • PDF લિસ્ટ",
+        heroThirdTitle = "મોડ્યુલર PVC કિચન",
+        heroThirdSubtitle = "વોટરપ્રૂફ Realplast અને RAMA શીટ"
     )
     AppLanguage.EN -> DashboardStrings(
         brandTitle = "Aravalli Steel & PVC",
-        brandSubtitle = "Modasa • Harish & Dinesh",
-        searchHint = "Customer, SS 304 railing, Domal, PVC...",
         todaySales = "Today's Sales",
         pendingUdhar = "Pending Udhar",
         siteMeasurements = "Site Measurements",
+        siteMeasurementsSub = "SS 304 / PVC",
         pdfBills = "PDF Bills",
         whatsappReady = "WhatsApp Ready",
         dueSuffix = "due",
-        pendingSuffix = "pending",
         quickActionsTitle = "Quick Actions",
         remindersTitle = "Reminders",
         viewAll = "View All",
         newEstimateCta = "New Estimate",
-        tileSs304 = "SS 304",
-        tileDomal = "Domal",
-        tilePvc = "PVC",
-        tilePdfBills = "PDF Bills",
-        tileHisab = "Hisab",
-        tileProfile = "Profile",
-        noMatches = "No matching records found",
+        tileRailing = "Railing",
+        tileWindows = "Windows",
+        tilePvcFurniture = "PVC Furniture",
+        tileStaff = "Staff",
+        tileCarpenter = "Carpenter",
+        tileReport = "Daily/Monthly Report",
+        tileAiAssistant = "AI Shop Assistant",
+        tileAiSubtitle = "Quotes, pricing & instant shop insights",
         totalPrefix = "Total",
-        billsTodaySuffix = "bills today"
+        billsTodaySuffix = "bills today",
+        heroPrimaryTitle = "SS 304 Railings & PVC Kitchen",
+        heroPrimarySubtitle = "12mm Glass • Quick Estimates",
+        heroSecondaryTitle = "Domal Windows & 12mm Glass",
+        heroSecondarySubtitle = "12 / 16 Ft Optimal Pipe • PDF List",
+        heroThirdTitle = "Modular PVC Kitchen",
+        heroThirdSubtitle = "Waterproof Realplast & RAMA Sheets"
     )
 }
 
@@ -195,13 +214,10 @@ fun DashboardScreen(
     val profile by viewModel.businessProfile.collectAsStateWithLifecycle()
     val metrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
     val sales by viewModel.sales.collectAsStateWithLifecycle()
-    val customers by viewModel.customers.collectAsStateWithLifecycle()
     val balances by viewModel.customerBalances.collectAsStateWithLifecycle()
     val measurements by viewModel.measurements.collectAsStateWithLifecycle()
     val dueReminders by viewModel.dueReminders.collectAsStateWithLifecycle()
     val unreadReminderCount by viewModel.unreadReminderCount.collectAsStateWithLifecycle()
-
-    var searchQuery by remember { mutableStateOf("") }
 
     // Live Today vs Yesterday Sales KPI computation from Room
     val (todaySalesAmount, todaySubtitle) = remember(sales, metrics.totalSales, ds) {
@@ -232,60 +248,25 @@ fun DashboardScreen(
         balances.count { it.netUdhar > 0.0 }
     }
 
-    val searchMatches = remember(searchQuery, customers, sales, measurements, ds) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) return@remember emptyList<SearchMatchItem>()
-        val list = mutableListOf<SearchMatchItem>()
-
-        // Helpful shortcut matches for materials/categories
-        if ("ss".contains(q, true) || "304".contains(q, true) || "railing".contains(q, true) || "steel".contains(q, true)) {
-            list.add(SearchMatchItem("shortcut_ss", "SS 304 Railing Measurements", "Open measurement calculator", Icons.Filled.Straighten, AppRoutes.MEASUREMENTS))
-        }
-        if ("domal".contains(q, true) || "alum".contains(q, true) || "glass".contains(q, true) || "window".contains(q, true)) {
-            list.add(SearchMatchItem("shortcut_domal", "Domal & Aluminium List", "12/16 Ft optimal pipe list", Icons.Filled.Window, AppRoutes.ALUMINIUM_DOMAL))
-        }
-        if ("pvc".contains(q, true) || "kitchen".contains(q, true) || "wardrobe".contains(q, true)) {
-            list.add(SearchMatchItem("shortcut_pvc", "PVC Kitchen & Interior", "Quick estimates & sheets", Icons.Filled.Kitchen, AppRoutes.ESTIMATES))
-        }
-
-        customers.filter {
-            it.name.contains(q, true) || it.phone.contains(q, true) || it.address.contains(q, true)
-        }.take(3).forEach { c ->
-            list.add(SearchMatchItem("c_${c.id}", c.name, c.phone.ifBlank { "Customer Khata" }, Icons.Filled.Person, AppRoutes.KHATA))
-        }
-        sales.filter {
-            it.customerName.contains(q, true) || it.invoiceNumber.contains(q, true)
-        }.take(3).forEach { sale ->
-            list.add(SearchMatchItem("s_${sale.id}", "${sale.invoiceNumber} • ${sale.customerName}", formatRupees(sale.totalAmount), Icons.Filled.PictureAsPdf, AppRoutes.SALES))
-        }
-        measurements.filter {
-            it.customerName.contains(q, true) || it.materialSpec.contains(q, true) || it.siteLocation.contains(q, true)
-        }.take(3).forEach { m ->
-            val route = if (m.category.contains("ALUMINIUM", true)) AppRoutes.MEASUREMENTS_BALCONY else AppRoutes.MEASUREMENTS
-            list.add(SearchMatchItem("m_${m.id}", m.customerName.ifBlank { "Site" }, m.materialSpec.ifBlank { m.siteLocation }, Icons.Filled.Straighten, route))
-        }
-        list.take(6)
-    }
-
     val heroSlides = remember(ds) {
         listOf(
             HeroSlide(
-                title = "SS 304 Railings & PVC Kitchen",
-                subtitle = "12mm Glass • Quick Estimates",
+                title = ds.heroPrimaryTitle,
+                subtitle = ds.heroPrimarySubtitle,
                 ctaLabel = ds.newEstimateCta,
                 imageRes = R.drawable.img_steel_railing_1797359451513,
                 targetRoute = AppRoutes.ESTIMATES
             ),
             HeroSlide(
-                title = "Domal Windows & 12mm Glass",
-                subtitle = "12 / 16 Ft Optimal Pipe • PDF List",
+                title = ds.heroSecondaryTitle,
+                subtitle = ds.heroSecondarySubtitle,
                 ctaLabel = ds.newEstimateCta,
                 imageRes = R.drawable.img_domal_glass_banner_1798434308558,
                 targetRoute = AppRoutes.ALUMINIUM_DOMAL
             ),
             HeroSlide(
-                title = "Modular PVC Kitchen",
-                subtitle = "Waterproof Realplast & RAMA Sheets",
+                title = ds.heroThirdTitle,
+                subtitle = ds.heroThirdSubtitle,
                 ctaLabel = ds.newEstimateCta,
                 imageRes = R.drawable.img_pvc_kitchen_1797359449450,
                 targetRoute = AppRoutes.ESTIMATES
@@ -293,586 +274,515 @@ fun DashboardScreen(
         )
     }
 
-    val quickTiles = remember(ds) {
+    // Exact 7 requested quick-action tiles — NO Profile tile, NO PDF Bills tile, NO extras
+    val primaryQuickTiles = remember(ds) {
         listOf(
-            DashboardQuickTile(ds.tileSs304, Icons.Filled.Straighten, EspressoBronzeStart, WarmPillSurface, AppRoutes.MEASUREMENTS),
-            DashboardQuickTile(ds.tileDomal, Icons.Filled.Window, BrushedGold, GoldContainerLight, AppRoutes.ALUMINIUM_DOMAL),
-            DashboardQuickTile(ds.tilePvc, Icons.Filled.Kitchen, CopperBrass, CopperContainer, AppRoutes.ESTIMATES),
-            DashboardQuickTile(ds.tilePdfBills, Icons.Filled.PictureAsPdf, CrispAlertRed, CrispAlertRedBg, AppRoutes.SALES),
-            DashboardQuickTile(ds.tileHisab, Icons.Filled.AccountBalanceWallet, CreditGreen, CreditGreenBg, AppRoutes.KHATA),
-            DashboardQuickTile(ds.tileProfile, Icons.Filled.Person, EspressoBronzeStart, WarmPillSurface, AppRoutes.BACKUP)
+            DashboardQuickTile(ds.tileRailing, Icons.Filled.Straighten, MorningGloryBlueDark, SoftSkySurface, AppRoutes.MEASUREMENTS),
+            DashboardQuickTile(ds.tileWindows, Icons.Filled.Window, Color(0xFFB45309), GoldContainerLight, AppRoutes.ALUMINIUM_DOMAL),
+            DashboardQuickTile(ds.tilePvcFurniture, Icons.Filled.Kitchen, MorningGloryBlue, Color(0xFFE0E7FF), AppRoutes.ESTIMATES),
+            DashboardQuickTile(ds.tileStaff, Icons.Filled.Groups, SyncOnlineTeal, SyncOnlineBg, AppRoutes.STAFF),
+            DashboardQuickTile(ds.tileCarpenter, Icons.Filled.Handyman, CopperBrass, CopperContainer, AppRoutes.CARPENTER),
+            DashboardQuickTile(ds.tileReport, Icons.Filled.Assessment, CreditGreen, CreditGreenBg, AppRoutes.REPORTS)
         )
     }
 
-    LazyColumn(
+    val aiAssistantTile = remember(ds) {
+        DashboardQuickTile(
+            label = ds.tileAiAssistant,
+            subtitle = ds.tileAiSubtitle,
+            icon = Icons.Filled.AutoAwesome,
+            iconTint = BrushedGoldLight,
+            iconBg = MorningGloryBlueDark,
+            route = AppRoutes.AI_ASSISTANT
+        )
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .testTag("dashboard_screen"),
-        contentPadding = PaddingValues(bottom = 108.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .testTag("dashboard_screen")
     ) {
-        // 1. Edge-to-Edge Rounded Espresso Bronze Header + AS Gold Monogram + Bell + Pill Search Bar
-        item {
-            EspressoDashboardHeader(
-                shopTitle = ds.brandTitle,
-                shopSubtitle = ds.brandSubtitle,
-                customLogoPath = profile.customLogoPath,
-                unreadCount = unreadReminderCount,
-                searchQuery = searchQuery,
-                searchPlaceholder = ds.searchHint,
-                onSearchQueryChange = { searchQuery = it },
-                onClearSearch = { searchQuery = "" },
-                onProfileClick = { onNavigateToRoute(AppRoutes.BACKUP) },
-                onBellClick = onBellClick
-            )
-        }
+        // 1. FIXED Merged Curved Hero Header (Pinned — NO vertical scroll, NO search bar, NO subtitle)
+        FixedMergedCurvedHeroHeader(
+            shopTitle = ds.brandTitle,
+            customLogoPath = profile.customLogoPath,
+            unreadCount = unreadReminderCount,
+            slides = heroSlides,
+            onProfileClick = { onNavigateToRoute(AppRoutes.BACKUP) },
+            onBellClick = onBellClick,
+            onCtaClick = { route -> onNavigateToRoute(route) }
+        )
 
-        // Live Search Results Tray (only when user types in search bar)
-        if (searchQuery.isNotBlank()) {
+        // Scrollable body underneath the pinned merged curved header
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 2. 2x2 Compact High-Contrast KPI Grid
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .testTag("dashboard_search_results"),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, BrushedGold.copy(alpha = 0.55f))
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (searchMatches.isEmpty()) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Filled.SearchOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(ds.noMatches, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    } else {
-                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                            searchMatches.forEachIndexed { idx, match ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            searchQuery = ""
-                                            onNavigateToRoute(match.route)
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(MaterialTheme.colorScheme.primaryContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(match.icon, contentDescription = null, tint = EspressoBronzeStart, modifier = Modifier.size(19.dp))
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(match.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(match.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = BrushedGold, modifier = Modifier.size(18.dp))
-                                }
-                                if (idx < searchMatches.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 14.dp),
-                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MorningGloryKpiCard(
+                            title = ds.todaySales,
+                            value = formatRupees(todaySalesAmount),
+                            subtitle = todaySubtitle,
+                            subtitleColor = CreditGreen,
+                            icon = Icons.Filled.TrendingUp,
+                            iconTint = MorningGloryBlueDark,
+                            iconBg = SoftSkySurface,
+                            onClick = { onNavigateToRoute(AppRoutes.SALES) },
+                            modifier = Modifier.weight(1f).testTag("kpi_today_sales")
+                        )
+                        MorningGloryKpiCard(
+                            title = ds.pendingUdhar,
+                            value = formatRupees(metrics.totalUdhar),
+                            subtitle = "$pendingUdharCount ${ds.dueSuffix}",
+                            subtitleColor = CrispAlertRed,
+                            icon = Icons.Filled.AccountBalanceWallet,
+                            iconTint = CrispAlertRed,
+                            iconBg = CrispAlertRedBg,
+                            onClick = { onNavigateToRoute(AppRoutes.KHATA) },
+                            modifier = Modifier.weight(1f).testTag("kpi_pending_udhar")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MorningGloryKpiCard(
+                            title = ds.siteMeasurements,
+                            value = "${measurements.size}",
+                            subtitle = ds.siteMeasurementsSub,
+                            subtitleColor = MorningGloryBlue,
+                            icon = Icons.Filled.Straighten,
+                            iconTint = Color(0xFFB45309),
+                            iconBg = GoldContainerLight,
+                            onClick = { onNavigateToRoute(AppRoutes.MEASUREMENTS) },
+                            modifier = Modifier.weight(1f).testTag("kpi_site_measurements")
+                        )
+                        MorningGloryKpiCard(
+                            title = ds.pdfBills,
+                            value = "${sales.size}",
+                            subtitle = ds.whatsappReady,
+                            subtitleColor = SyncOnlineTeal,
+                            icon = Icons.Filled.PictureAsPdf,
+                            iconTint = SyncOnlineTeal,
+                            iconBg = SyncOnlineBg,
+                            onClick = { onNavigateToRoute(AppRoutes.SALES) },
+                            modifier = Modifier.weight(1f).testTag("kpi_pdf_bills")
+                        )
+                    }
+                }
+            }
+
+            // 3. Exact 7 Quick-Action Tiles (3 + 3 grid + featured AI Shop Assistant card)
+            item {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = ds.quickActionsTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        primaryQuickTiles.chunked(3).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowItems.forEach { tile ->
+                                    QuickActionTileCard(
+                                        tile = tile,
+                                        onClick = { onNavigateToRoute(tile.route) },
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
                             }
                         }
+                        AiAssistantQuickTileCard(
+                            tile = aiAssistantTile,
+                            onClick = { onNavigateToRoute(aiAssistantTile.route) }
+                        )
                     }
                 }
             }
-        }
 
-        // 2. Auto-Sliding Hero Banner Card
-        item {
-            AutoSlidingHeroBanner(
-                slides = heroSlides,
-                onCtaClick = { route -> onNavigateToRoute(route) },
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-        }
-
-        // 3. 2x2 Compact High-Contrast KPI Grid
-        item {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    EspressoKpiCard(
-                        title = ds.todaySales,
-                        value = formatRupees(todaySalesAmount),
-                        subtitle = todaySubtitle,
-                        subtitleColor = CreditGreen,
-                        icon = Icons.Filled.TrendingUp,
-                        iconTint = EspressoBronzeStart,
-                        iconBg = WarmPillSurface,
-                        onClick = { onNavigateToRoute(AppRoutes.SALES) },
-                        modifier = Modifier.weight(1f).testTag("kpi_today_sales")
-                    )
-                    EspressoKpiCard(
-                        title = ds.pendingUdhar,
-                        value = formatRupees(metrics.totalUdhar),
-                        subtitle = "$pendingUdharCount ${ds.dueSuffix}",
-                        subtitleColor = CrispAlertRed,
-                        icon = Icons.Filled.AccountBalanceWallet,
-                        iconTint = CrispAlertRed,
-                        iconBg = CrispAlertRedBg,
-                        onClick = { onNavigateToRoute(AppRoutes.KHATA) },
-                        modifier = Modifier.weight(1f).testTag("kpi_pending_udhar")
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    EspressoKpiCard(
-                        title = ds.siteMeasurements,
-                        value = "${measurements.size}",
-                        subtitle = "${measurements.size} ${ds.pendingSuffix}",
-                        subtitleColor = BrushedGold,
-                        icon = Icons.Filled.Straighten,
-                        iconTint = BrushedGold,
-                        iconBg = GoldContainerLight,
-                        onClick = { onNavigateToRoute(AppRoutes.MEASUREMENTS) },
-                        modifier = Modifier.weight(1f).testTag("kpi_site_measurements")
-                    )
-                    EspressoKpiCard(
-                        title = ds.pdfBills,
-                        value = "${sales.size}",
-                        subtitle = ds.whatsappReady,
-                        subtitleColor = SyncOnlineTeal,
-                        icon = Icons.Filled.PictureAsPdf,
-                        iconTint = SyncOnlineTeal,
-                        iconBg = SyncOnlineBg,
-                        onClick = { onNavigateToRoute(AppRoutes.SALES) },
-                        modifier = Modifier.weight(1f).testTag("kpi_pdf_bills")
-                    )
-                }
-            }
-        }
-
-        // 4. 3x2 Quick Action Tiles (SS 304, Domal, PVC, PDF Bills, Hisab, Profile)
-        item {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = ds.quickActionsTitle,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    quickTiles.chunked(3).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowItems.forEach { tile ->
-                                QuickActionTileCard(
-                                    tile = tile,
-                                    onClick = { onNavigateToRoute(tile.route) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 5. Compact Reminders Section with Snooze 1h & Mark Done
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = ds.remindersTitle,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    if (unreadReminderCount > 0) {
-                        RedNumericBadge(count = unreadReminderCount)
-                    }
-                }
-                TextButton(
-                    onClick = { onNavigateToRoute(AppRoutes.REMINDERS) },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(
-                        text = ds.viewAll,
-                        color = BrushedGold,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
-                }
-            }
-        }
-
-        if (dueReminders.isEmpty()) {
+            // 4. Compact Reminders Section with Snooze 1h & Mark Done
             item {
-                Card(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(CreditGreenBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = CreditGreen, modifier = Modifier.size(20.dp))
-                        }
                         Text(
-                            text = ms.noDueReminders,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
+                            text = ds.remindersTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        if (unreadReminderCount > 0) {
+                            RedNumericBadge(count = unreadReminderCount)
+                        }
+                    }
+                    TextButton(
+                        onClick = { onNavigateToRoute(AppRoutes.REMINDERS) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = ds.viewAll,
+                            color = MorningGloryBlueDark,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp
                         )
                     }
                 }
             }
-        } else {
-            items(dueReminders.take(3), key = { "dash_rem_${it.id}" }) { item ->
-                ReminderActionCard(
-                    item = item,
-                    snoozeLabel = ms.snooze1h,
-                    doneLabel = ms.markDone,
-                    onOpen = { onNavigateToRoute(item.targetRoute) },
-                    onSnooze = { viewModel.snoozeRemindersOneHour() },
-                    onMarkDone = { viewModel.markReminderDone(item.id) },
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            }
-        }
-    }
-}
 
-@Composable
-private fun EspressoDashboardHeader(
-    shopTitle: String,
-    shopSubtitle: String,
-    customLogoPath: String?,
-    unreadCount: Int,
-    searchQuery: String,
-    searchPlaceholder: String,
-    onSearchQueryChange: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    onProfileClick: () -> Unit,
-    onBellClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                brush = EspressoBronzeGradient,
-                shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
-            )
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onProfileClick)
-                    .testTag("dashboard_header_logo")
-            ) {
-                BusinessLogoAvatar(
-                    customLogoPath = customLogoPath,
-                    contentDescription = shopTitle,
-                    size = 46.dp,
-                    showCameraButton = false
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onProfileClick),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                Text(
-                    text = shopTitle,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = shopSubtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = BrushedGoldLight,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            ReminderBellBadgeButton(
-                dueCount = unreadCount,
-                onClick = onBellClick,
-                iconTint = BrushedGoldLight,
-                showContainer = true
-            )
-        }
-
-        // Compact Pill Search Bar
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .testTag("dashboard_search_bar"),
-            shape = RoundedCornerShape(999.dp),
-            color = Color.White.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, BrushedGold.copy(alpha = 0.55f)),
-            shadowElevation = 2.dp
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = "Search",
-                    tint = EspressoBronzeStart,
-                    modifier = Modifier.size(20.dp)
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = searchPlaceholder,
-                            color = EspressoMutedText,
-                            fontSize = 13.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+            if (dueReminders.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(CreditGreenBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = CreditGreen, modifier = Modifier.size(20.dp))
+                            }
+                            Text(
+                                text = ms.noDueReminders,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onSearchQueryChange,
-                        singleLine = true,
-                        cursorBrush = SolidColor(EspressoBronzeStart),
-                        textStyle = TextStyle(
-                            color = EspressoInk,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                }
+            } else {
+                items(dueReminders.take(3), key = { "dash_rem_${it.id}" }) { item ->
+                    ReminderActionCard(
+                        item = item,
+                        snoozeLabel = ms.snooze1h,
+                        doneLabel = ms.markDone,
+                        onOpen = { onNavigateToRoute(item.targetRoute) },
+                        onSnooze = { viewModel.snoozeRemindersOneHour() },
+                        onMarkDone = { viewModel.markReminderDone(item.id) },
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
-                AnimatedVisibility(visible = searchQuery.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onClearSearch),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = "Clear search",
-                            tint = EspressoMutedText,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
             }
         }
     }
 }
 
+/**
+ * Fixed, pinned top header merged with the Hero banner into one unified Blue + Morning Glory band
+ * with a curved bottom edge, subtle motion-blurred architectural photography overlay,
+ * circular gold "AS" monogram, "Aravalli Steel & PVC" title ONLY (no subtitle), red-badged bell,
+ * hero copy, brushed gold "New Estimate ->" button, and interactive slide dots.
+ */
 @Composable
-private fun AutoSlidingHeroBanner(
+private fun FixedMergedCurvedHeroHeader(
+    shopTitle: String,
+    customLogoPath: String?,
+    unreadCount: Int,
     slides: List<HeroSlide>,
-    onCtaClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    onProfileClick: () -> Unit,
+    onBellClick: () -> Unit,
+    onCtaClick: (String) -> Unit
 ) {
     val pagerState = rememberPagerState(pageCount = { slides.size })
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
+    val scope = rememberCoroutineScope()
+
+    // Subtle slow Ken Burns motion on the architectural backdrop (100% offline, zero video errors)
+    val motionTransition = rememberInfiniteTransition(label = "hero_arch_motion")
+    val backdropScale by motionTransition.animateFloat(
+        initialValue = 1.04f,
+        targetValue = 1.13f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "backdrop_scale"
+    )
+    val backdropOffsetX by motionTransition.animateFloat(
+        initialValue = -12f,
+        targetValue = 12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 15000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "backdrop_offset_x"
+    )
 
     LaunchedEffect(pagerState, isDragged, slides.size) {
         if (slides.size <= 1) return@LaunchedEffect
         while (!isDragged) {
-            delay(4500)
+            delay(5000)
             val next = (pagerState.currentPage + 1) % slides.size
             pagerState.animateScrollToPage(next)
         }
     }
 
-    Card(
-        modifier = modifier
+    val headerShape = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
+
+    Box(
+        modifier = Modifier
             .fillMaxWidth()
-            .testTag("dashboard_hero_banner"),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, BrushedGold.copy(alpha = 0.55f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            .shadow(
+                elevation = 10.dp,
+                shape = headerShape,
+                ambientColor = MorningGloryBlueDark.copy(alpha = 0.35f),
+                spotColor = MorningGloryBlueDark.copy(alpha = 0.42f)
+            )
+            .clip(headerShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(MorningGloryBlueDark, MorningGloryBlue, MorningGlorySky)
+                )
+            )
+            .testTag("dashboard_merged_hero_header")
     ) {
-        Box(
+        // Subtle motion-blurred architectural background pager filling the entire merged band
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.matchParentSize()
+        ) { page ->
+            val slide = slides[page]
+            val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Modifier.blur(radius = 2.5.dp)
+            } else {
+                Modifier
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                Image(
+                    painter = painterResource(id = slide.imageRes),
+                    contentDescription = slide.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = backdropScale
+                            scaleY = backdropScale
+                            translationX = backdropOffsetX
+                        }
+                        .then(blurMod)
+                )
+                // Blue + Morning Glory translucent overlay for unmistakable theme identity & contrast
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    MorningGloryBlueDark.copy(alpha = 0.90f),
+                                    MorningGloryBlue.copy(alpha = 0.72f),
+                                    MorningGlorySky.copy(alpha = 0.56f)
+                                )
+                            )
+                        )
+                )
+                // Extra subtle bottom vignette so CTA & dots pop cleanly
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    MorningGloryBlueDark.copy(alpha = 0.30f),
+                                    Color.Transparent,
+                                    MorningGloryBlueDark.copy(alpha = 0.52f)
+                                )
+                            )
+                        )
+                )
+            }
+        }
+
+        // Foreground: Top bar row (AS logo + title ONLY + red-badged bell) + Hero overlay
+        val currentSlide = slides.getOrElse(pagerState.currentPage) { slides.first() }
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(158.dp)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize()
-            ) { page ->
-                val slide = slides[page]
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Image(
-                        painter = painterResource(id = slide.imageRes),
-                        contentDescription = slide.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+            // Top Row — Circular Gold AS monogram, title ONLY (NO subtitle), red-badged Bell
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .border(2.dp, BrushedGold, CircleShape)
+                        .clickable(onClick = onProfileClick)
+                        .testTag("dashboard_header_logo")
+                ) {
+                    BusinessLogoAvatar(
+                        customLogoPath = customLogoPath,
+                        contentDescription = shopTitle,
+                        size = 44.dp,
+                        showCameraButton = false
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        HeroBronzeOverlayStart,
-                                        HeroBronzeOverlayMid,
-                                        HeroBronzeOverlayEnd
-                                    )
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(0.84f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = slide.title,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = 18.sp,
-                                    lineHeight = 22.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = slide.subtitle,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                color = BrushedGoldLight,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                }
+                Text(
+                    text = shopTitle,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onProfileClick)
+                        .testTag("dashboard_header_title")
+                )
+                ReminderBellBadgeButton(
+                    dueCount = unreadCount,
+                    onClick = onBellClick,
+                    iconTint = Color.White,
+                    showContainer = true
+                )
+            }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Space reserved for indicators below overlay
-                            Spacer(modifier = Modifier.width(64.dp))
-                            Button(
-                                onClick = { onCtaClick(slide.targetRoute) },
-                                shape = RoundedCornerShape(999.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = BrushedGold,
-                                    contentColor = EspressoBronzeEnd
-                                ),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            // Hero Overlay Content
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(0.92f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = currentSlide.title,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 20.sp,
+                            lineHeight = 25.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = currentSlide.subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = SoftSkySurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Interactive slide dots
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.testTag("hero_slide_dots")
+                    ) {
+                        repeat(slides.size) { index ->
+                            val selected = pagerState.currentPage == index
+                            val dotWidth by animateDpAsState(
+                                targetValue = if (selected) 22.dp else 8.dp,
+                                label = "hero_dot_width"
+                            )
+                            Box(
                                 modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("hero_new_estimate_cta")
+                                    .minimumInteractiveComponentSize()
+                                    .clickable {
+                                        scope.launch { pagerState.animateScrollToPage(index) }
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = slide.ctaLabel,
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .height(6.dp)
+                                        .width(dotWidth)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (selected) BrushedGold else Color.White.copy(alpha = 0.50f)
+                                        )
                                 )
                             }
                         }
                     }
-                }
-            }
 
-            // Slide indicators anchored cleanly bottom-left
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 18.dp, bottom = 26.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                repeat(slides.size) { index ->
-                    val selected = pagerState.currentPage == index
-                    val dotWidth by animateDpAsState(
-                        targetValue = if (selected) 20.dp else 7.dp,
-                        label = "hero_dot_width"
-                    )
-                    Box(
+                    // Brushed Gold "New Estimate ->" CTA Button
+                    Button(
+                        onClick = { onCtaClick(currentSlide.targetRoute) },
+                        shape = RoundedCornerShape(999.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BrushedGold,
+                            contentColor = OnBrushedGold
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(
+                            defaultElevation = 4.dp,
+                            pressedElevation = 1.dp
+                        ),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                         modifier = Modifier
-                            .height(6.dp)
-                            .width(dotWidth)
-                            .clip(CircleShape)
-                            .background(if (selected) BrushedGoldLight else Color.White.copy(alpha = 0.45f))
-                    )
+                            .heightIn(min = 48.dp)
+                            .testTag("hero_new_estimate_cta")
+                    ) {
+                        Text(
+                            text = currentSlide.ctaLabel,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
                 }
             }
         }
@@ -880,7 +790,7 @@ private fun AutoSlidingHeroBanner(
 }
 
 @Composable
-private fun EspressoKpiCard(
+private fun MorningGloryKpiCard(
     title: String,
     value: String,
     subtitle: String,
@@ -898,7 +808,7 @@ private fun EspressoKpiCard(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp)
     ) {
         Column(
             modifier = Modifier
@@ -913,12 +823,12 @@ private fun EspressoKpiCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(iconBg),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = title, tint = iconTint, modifier = Modifier.size(19.dp))
+                    Icon(icon, contentDescription = title, tint = iconTint, modifier = Modifier.size(20.dp))
                 }
                 Icon(
                     imageVector = Icons.Filled.ChevronRight,
@@ -929,7 +839,7 @@ private fun EspressoKpiCard(
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -944,7 +854,7 @@ private fun EspressoKpiCard(
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Bold),
                 color = subtitleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -966,7 +876,7 @@ private fun QuickActionTileCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shadowElevation = 1.dp,
         modifier = modifier
-            .heightIn(min = 84.dp)
+            .heightIn(min = 96.dp)
             .testTag("quick_action_${tile.route}")
     ) {
         Column(
@@ -974,11 +884,11 @@ private fun QuickActionTileCard(
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(42.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(tile.iconBg),
                 contentAlignment = Alignment.Center
@@ -987,20 +897,105 @@ private fun QuickActionTileCard(
                     imageVector = tile.icon,
                     contentDescription = tile.label,
                     tint = tile.iconTint,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Text(
                 text = tile.label,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+@Composable
+private fun AiAssistantQuickTileCard(
+    tile: DashboardQuickTile,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = SoftSkySurface,
+        border = BorderStroke(1.dp, BrushedGold.copy(alpha = 0.65f)),
+        shadowElevation = 1.5.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 66.dp)
+            .testTag("quick_action_${tile.route}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(MorningGloryBlueDark, MorningGloryBlue)
+                        )
+                    )
+                    .border(1.dp, BrushedGold.copy(alpha = 0.70f), RoundedCornerShape(13.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = tile.icon,
+                    contentDescription = tile.label,
+                    tint = BrushedGoldLight,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = tile.label,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MorningGloryInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                tile.subtitle?.let { sub ->
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = MorningGloryMutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = MorningGloryBlueDark,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
