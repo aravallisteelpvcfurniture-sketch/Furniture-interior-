@@ -34,7 +34,7 @@ import com.example.localization.MenuSettingsStrings
 import com.example.reminders.ReminderCategory
 import com.example.reminders.SilentReminderItem
 import com.example.reminders.SilentReminderManager
-import com.example.ui.theme.UdharRed
+import com.example.ui.theme.CrispAlertRed
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -131,8 +131,8 @@ private fun decodeSampledBitmap(path: String, reqSize: Int): Bitmap? {
 }
 
 /**
- * Red numeric badge for business reminder counts (due udhar + pending site measurements).
- * Hidden when count == 0; exact number for 1..99; capped at "99+" only when >= 100.
+ * Crisp red (#EF4444) numeric badge for business reminder counts (due udhar + pending site measurements).
+ * Hidden when count == 0; exact number for 1..99; capped at "99+" above 99.
  */
 @Composable
 fun RedNumericBadge(
@@ -143,7 +143,7 @@ fun RedNumericBadge(
     Surface(
         modifier = modifier.testTag("red_numeric_badge"),
         shape = RoundedCornerShape(999.dp),
-        color = UdharRed
+        color = CrispAlertRed
     ) {
         Text(
             text = label,
@@ -159,7 +159,9 @@ fun RedNumericBadge(
 @Composable
 fun ReminderBellBadgeButton(
     dueCount: Int,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    iconTint: Color = LocalContentColor.current,
+    showContainer: Boolean = false
 ) {
     val badgeLabel = SilentReminderManager.badgeCountLabel(dueCount)
     IconButton(
@@ -170,7 +172,7 @@ fun ReminderBellBadgeButton(
             badge = {
                 if (badgeLabel != null) {
                     Badge(
-                        containerColor = UdharRed,
+                        containerColor = CrispAlertRed,
                         contentColor = Color.White,
                         modifier = Modifier.testTag("top_bar_reminder_badge")
                     ) {
@@ -183,10 +185,29 @@ fun ReminderBellBadgeButton(
                 }
             }
         ) {
-            Icon(
-                imageVector = if (dueCount > 0) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
-                contentDescription = "Business Reminders"
-            )
+            if (showContainer) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .border(1.dp, Color(0xFFC5A059).copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (dueCount > 0) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
+                        contentDescription = "Business Reminders",
+                        tint = iconTint,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = if (dueCount > 0) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsNone,
+                    contentDescription = "Business Reminders",
+                    tint = iconTint
+                )
+            }
         }
     }
 }

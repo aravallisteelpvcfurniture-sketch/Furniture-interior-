@@ -43,6 +43,9 @@ fun MoreToolsScreen(
     onNavigateToRoute: (String) -> Unit
 ) {
     val s = LocalAppStrings.current
+    val sales by viewModel.sales.collectAsStateWithLifecycle()
+    val customers by viewModel.customers.collectAsStateWithLifecycle()
+    val catalog by viewModel.catalogItems.collectAsStateWithLifecycle()
     val expenses by viewModel.expenses.collectAsStateWithLifecycle()
     val staff by viewModel.staffList.collectAsStateWithLifecycle()
     val carpenterWorks by viewModel.carpenterWorks.collectAsStateWithLifecycle()
@@ -54,6 +57,30 @@ fun MoreToolsScreen(
     val totalMeasurementsCount = measurements.size
 
     val modules = listOf(
+        WorkshopModuleTile(
+            route = "sales",
+            title = s.customerSales,
+            subtitle = "PDF Bills • WhatsApp Share",
+            icon = Icons.Filled.ReceiptLong,
+            accent = EspressoBronzeStart,
+            badge = "${sales.size}"
+        ),
+        WorkshopModuleTile(
+            route = "khata",
+            title = s.udharKhata,
+            subtitle = "Customers • Len-Den Hisab",
+            icon = Icons.Filled.AccountBalanceWallet,
+            accent = CrispAlertRed,
+            badge = "${customers.size}"
+        ),
+        WorkshopModuleTile(
+            route = "catalog",
+            title = s.pvcCatalog,
+            subtitle = "Sheets • Furniture Designs",
+            icon = Icons.Filled.Chair,
+            accent = BrushedGold,
+            badge = "${catalog.size}"
+        ),
         WorkshopModuleTile(
             route = "ai_assistant",
             title = s.aiAssistantTitle,
@@ -129,9 +156,12 @@ fun MoreToolsScreen(
     )
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 160.dp),
-        modifier = Modifier.fillMaxSize().testTag("more_tools_screen"),
-        contentPadding = PaddingValues(16.dp),
+        columns = GridCells.Adaptive(minSize = 156.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .testTag("more_tools_screen"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -141,9 +171,9 @@ fun MoreToolsScreen(
                     .fillMaxWidth()
                     .clickable { onNavigateToRoute(tile.route) }
                     .testTag("more_tile_${tile.route}"),
-                shape = MaterialTheme.shapes.medium,
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(

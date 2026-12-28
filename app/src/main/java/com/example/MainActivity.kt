@@ -4,9 +4,11 @@ import android.Manifest
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,10 +19,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -49,12 +53,16 @@ import com.example.localization.menuStringsFor
 import com.example.localization.stringsFor
 import com.example.reminders.ReminderNotificationHelper
 import com.example.ui.components.AluminiumDomalCuttingDialog
-import com.example.ui.components.AravalliBrandHeader
-import com.example.ui.components.ReminderBellBadgeButton
+import com.example.ui.components.EspressoFloatingPillBottomNav
+import com.example.ui.components.EspressoTopBar
+import com.example.ui.components.PillNavTab
 import com.example.ui.components.SilentReminderBanner
 import com.example.ui.components.SilentRemindersQueueSheet
 import com.example.ui.screens.*
 import com.example.ui.theme.AravalliXSaleTheme
+import com.example.ui.theme.BrushedGoldLight
+import com.example.ui.theme.CrispAlertRed
+import com.example.ui.theme.EspressoBronzeStart
 import com.example.viewmodel.ShopViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -75,6 +83,7 @@ object AppRoutes {
     const val MEASUREMENTS_BALCONY = "measurements_balcony"
     const val ALUMINIUM_DOMAL = "aluminium_domal"
     const val ESTIMATES = "estimates"
+    const val REMINDERS = "reminders"
     const val BACKUP = "backup"
     const val AI_ASSISTANT = "ai_assistant"
 }
@@ -95,7 +104,11 @@ class MainActivity : ComponentActivity() {
         // Create dedicated business reminders notification channel safely on startup
         ReminderNotificationHelper.ensureChannel(this)
         pendingNotificationRoute.value = ReminderNotificationHelper.extractTargetRoute(intent)
-        enableEdgeToEdge()
+        // Edge-to-edge with crisp white status-bar icons directly over the Espresso Bronze header
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        )
         setContent {
             val targetRoute by pendingNotificationRoute
             AravalliXSaleRoot(
@@ -149,7 +162,8 @@ fun AravalliXSaleRoot(
                 }
             )
             val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
-            AravalliXSaleTheme(darkTheme = isDarkMode) {
+            val activeLanguage by viewModel.language.collectAsStateWithLifecycle()
+            AravalliXSaleTheme(darkTheme = isDarkMode, language = activeLanguage) {
                 AuthenticatedShopShell(
                     viewModel = viewModel,
                     pendingNotificationRoute = pendingNotificationRoute,
@@ -175,7 +189,7 @@ fun AravalliXSaleRoot(
 
     val user = currentUser
     if (user == null) {
-        AravalliXSaleTheme(darkTheme = false) {
+        AravalliXSaleTheme(darkTheme = false, language = authScreenLanguage) {
             CompositionLocalProvider(LocalAppStrings provides stringsFor(authScreenLanguage)) {
                 AuthScreen(
                     language = authScreenLanguage,
@@ -210,7 +224,8 @@ fun AravalliXSaleRoot(
                 }
             )
             val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
-            AravalliXSaleTheme(darkTheme = isDarkMode) {
+            val activeLanguage by viewModel.language.collectAsStateWithLifecycle()
+            AravalliXSaleTheme(darkTheme = isDarkMode, language = activeLanguage) {
                 AuthenticatedShopShell(
                     viewModel = viewModel,
                     pendingNotificationRoute = pendingNotificationRoute,
@@ -283,17 +298,27 @@ private fun AuthenticatedShopShell(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val topLevelItems = remember(strings) {
+    val topLevelTabs = remember(language, unreadReminderCount) {
+        val (homeLabel, estLabel, remLabel, menuLabel) = when (language) {
+            AppLanguage.HI -> listOf("होम", "एस्टीमेट", "रिमाइंडर", "मेनू")
+            AppLanguage.GU -> listOf("હોમ", "એસ્ટિમેટ", "રિમાઇન્ડર", "મેનુ")
+            AppLanguage.EN -> listOf("Home", "Estimates", "Reminders", "Menu")
+        }
         listOf(
-            TopLevelNavItem(AppRoutes.DASHBOARD, strings.navDashboard, Icons.Filled.Dashboard),
-            TopLevelNavItem(AppRoutes.SALES, strings.navSales, Icons.Filled.ReceiptLong),
-            TopLevelNavItem(AppRoutes.KHATA, strings.navKhata, Icons.Filled.AccountBalanceWallet),
-            TopLevelNavItem(AppRoutes.CATALOG, strings.navCatalog, Icons.Filled.Chair),
-            TopLevelNavItem(AppRoutes.MORE, strings.navMore, Icons.Filled.GridView)
+            PillNavTab(AppRoutes.DASHBOARD, homeLabel, Icons.Filled.Home, Icons.Outlined.Home),
+            PillNavTab(AppRoutes.ESTIMATES, estLabel, Icons.Filled.Calculate, Icons.Outlined.Calculate),
+            PillNavTab(
+                AppRoutes.REMINDERS,
+                remLabel,
+                Icons.Filled.Notifications,
+                Icons.Outlined.Notifications,
+                badgeCount = unreadReminderCount
+            ),
+            PillNavTab(AppRoutes.MORE, menuLabel, Icons.Filled.GridView, Icons.Outlined.GridView)
         )
     }
     val topLevelRoutes = remember {
-        setOf(AppRoutes.DASHBOARD, AppRoutes.SALES, AppRoutes.KHATA, AppRoutes.CATALOG, AppRoutes.MORE)
+        setOf(AppRoutes.DASHBOARD, AppRoutes.ESTIMATES, AppRoutes.REMINDERS, AppRoutes.MORE)
     }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -314,6 +339,7 @@ private fun AuthenticatedShopShell(
         AppRoutes.MEASUREMENTS_BALCONY -> strings.steelRailing
         AppRoutes.ALUMINIUM_DOMAL -> "Aluminium & Domal"
         AppRoutes.ESTIMATES -> strings.interiorEstimate
+        AppRoutes.REMINDERS -> menuStrings.reminderQueueTitle
         AppRoutes.BACKUP -> menuStrings.settingsHeader
         AppRoutes.AI_ASSISTANT -> strings.aiAssistantTitle
         else -> strings.appTitle
@@ -349,124 +375,112 @@ private fun AuthenticatedShopShell(
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useNavRail) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = EspressoBronzeStart,
+                        contentColor = Color.White,
                         modifier = Modifier.fillMaxHeight()
                     ) {
-                        Spacer(Modifier.height(12.dp))
-                        topLevelItems.forEach { item ->
+                        Spacer(Modifier.height(16.dp))
+                        topLevelTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
                             NavigationRailItem(
-                                selected = currentRoute == item.route,
-                                onClick = { navigateTo(item.route) },
-                                icon = { Icon(item.icon, contentDescription = item.label) },
-                                label = { Text(item.label, maxLines = 1) },
-                                modifier = Modifier.testTag("nav_rail_${item.route}")
+                                selected = selected,
+                                onClick = { navigateTo(tab.route) },
+                                icon = {
+                                    BadgedBox(
+                                        badge = {
+                                            val label = com.example.reminders.SilentReminderManager.badgeCountLabel(tab.badgeCount)
+                                            if (label != null) {
+                                                Badge(containerColor = CrispAlertRed, contentColor = Color.White) {
+                                                    Text(label)
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    }
+                                },
+                                label = { Text(tab.label, maxLines = 1) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = BrushedGoldLight,
+                                    selectedTextColor = BrushedGoldLight,
+                                    unselectedIconColor = Color.White.copy(alpha = 0.72f),
+                                    unselectedTextColor = Color.White.copy(alpha = 0.72f),
+                                    indicatorColor = BrushedGoldLight.copy(alpha = 0.18f)
+                                ),
+                                modifier = Modifier.testTag("nav_rail_${tab.route}")
                             )
                         }
                     }
                 }
 
-                Scaffold(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentWindowInsets = WindowInsets.safeDrawing,
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    topBar = {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            TopAppBar(
-                                title = {
-                                    if (currentRoute == AppRoutes.DASHBOARD) {
-                                        AravalliBrandHeader(title = strings.appTitle)
-                                    } else {
-                                        Text(
-                                            text = topBarTitle,
-                                            style = MaterialTheme.typography.titleLarge.copy(
-                                                fontWeight = FontWeight.Bold
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                },
-                                navigationIcon = {
-                                    if (!isTopLevel) {
-                                        IconButton(
-                                            onClick = { navController.popBackStack() },
-                                            modifier = Modifier.testTag("top_bar_back_button")
-                                        ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.ArrowBack,
-                                                contentDescription = "Back"
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        snackbarHost = {
+                            SnackbarHost(
+                                hostState = snackbarHostState,
+                                modifier = Modifier
+                                    .windowInsetsPadding(WindowInsets.navigationBars)
+                                    .padding(bottom = if (!useNavRail && isTopLevel) 84.dp else 12.dp)
+                            )
+                        },
+                        topBar = {
+                            if (currentRoute != AppRoutes.DASHBOARD) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    EspressoTopBar(
+                                        title = topBarTitle,
+                                        showBackButton = !isTopLevel,
+                                        onBackClick = { navController.popBackStack() },
+                                        unreadReminderCount = unreadReminderCount,
+                                        onBellClick = { showReminderSheet = true }
+                                    )
+                                    AnimatedVisibility(visible = bannerVisible && dueReminders.isNotEmpty()) {
+                                        dueReminders.firstOrNull()?.let { topItem ->
+                                            SilentReminderBanner(
+                                                topItem = topItem,
+                                                totalCount = dueReminders.size,
+                                                strings = menuStrings,
+                                                onOpenQueue = { showReminderSheet = true },
+                                                onSnooze1h = { viewModel.snoozeRemindersOneHour() },
+                                                onMarkDone = { viewModel.markReminderDone(topItem.id) },
+                                                onDismiss = { viewModel.dismissReminderBanner() }
                                             )
                                         }
                                     }
-                                },
-                                actions = {
-                                    ReminderBellBadgeButton(
-                                        dueCount = unreadReminderCount,
-                                        onClick = { showReminderSheet = true }
-                                    )
-                                },
-                                colors = TopAppBarDefaults.topAppBarColors(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                                )
-                            )
-                            HorizontalDivider(
-                                thickness = 1.dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                            )
-                            AnimatedVisibility(visible = bannerVisible && dueReminders.isNotEmpty()) {
-                                dueReminders.firstOrNull()?.let { topItem ->
-                                    SilentReminderBanner(
-                                        topItem = topItem,
-                                        totalCount = dueReminders.size,
-                                        strings = menuStrings,
-                                        onOpenQueue = { showReminderSheet = true },
-                                        onSnooze1h = { viewModel.snoozeRemindersOneHour() },
-                                        onMarkDone = { viewModel.markReminderDone(topItem.id) },
-                                        onDismiss = { viewModel.dismissReminderBanner() }
-                                    )
                                 }
                             }
                         }
-                    },
-                    bottomBar = {
-                        if (!useNavRail) {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 3.dp
+                    ) { innerPadding ->
+                            val secondaryBottomModifier = if (!isTopLevel && !useNavRail) {
+                                Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                            } else {
+                                Modifier
+                            }
+                            NavHost(
+                                navController = navController,
+                                startDestination = AppRoutes.DASHBOARD,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(innerPadding)
+                                    .then(secondaryBottomModifier)
                             ) {
-                                topLevelItems.forEach { item ->
-                                    NavigationBarItem(
-                                        selected = currentRoute == item.route,
-                                        onClick = { navigateTo(item.route) },
-                                        icon = { Icon(item.icon, contentDescription = item.label) },
-                                        label = {
-                                            Text(
-                                                item.label,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("nav_bar_${item.route}")
+                                composable(AppRoutes.DASHBOARD) {
+                                    DashboardScreen(
+                                        viewModel = viewModel,
+                                        onNavigateToRoute = { navigateTo(it) },
+                                        onBellClick = { showReminderSheet = true }
                                     )
                                 }
-                            }
-                        }
-                    }
-                ) { innerPadding ->
-                    NavHost(
-                        navController = navController,
-                        startDestination = AppRoutes.DASHBOARD,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                    ) {
-                        composable(AppRoutes.DASHBOARD) {
-                            DashboardScreen(
-                                viewModel = viewModel,
-                                onNavigateToRoute = { navigateTo(it) }
-                            )
-                        }
                         composable(AppRoutes.SALES) {
                             SalesScreen(viewModel = viewModel)
                         }
@@ -513,18 +527,49 @@ private fun AuthenticatedShopShell(
                                 )
                             }
                         }
-                        composable(AppRoutes.ESTIMATES) {
-                            InteriorEstimateScreen(viewModel = viewModel)
+                            composable(AppRoutes.ESTIMATES) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(
+                                            if (!useNavRail) {
+                                                Modifier
+                                                    .windowInsetsPadding(WindowInsets.navigationBars)
+                                                    .padding(bottom = 84.dp)
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                ) {
+                                    InteriorEstimateScreen(viewModel = viewModel)
+                                }
+                            }
+                            composable(AppRoutes.REMINDERS) {
+                                RemindersScreen(
+                                    viewModel = viewModel,
+                                    onNavigateToRoute = { navigateTo(it) }
+                                )
+                            }
+                            composable(AppRoutes.BACKUP) {
+                                BackupAndSettingsScreen(
+                                    viewModel = viewModel,
+                                    onSignedOut = onSignedOut
+                                )
+                            }
+                            composable(AppRoutes.AI_ASSISTANT) {
+                                AiAssistantScreen(shopViewModel = viewModel)
+                            }
                         }
-                        composable(AppRoutes.BACKUP) {
-                            BackupAndSettingsScreen(
-                                viewModel = viewModel,
-                                onSignedOut = onSignedOut
-                            )
-                        }
-                        composable(AppRoutes.AI_ASSISTANT) {
-                            AiAssistantScreen(shopViewModel = viewModel)
-                        }
+                    }
+
+                    // Floating Rounded Espresso Bronze Pill Bottom Nav on compact/handheld screens
+                    if (!useNavRail && isTopLevel) {
+                        EspressoFloatingPillBottomNav(
+                            tabs = topLevelTabs,
+                            currentRoute = currentRoute,
+                            onTabSelected = { navigateTo(it) },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
                     }
                 }
             }
