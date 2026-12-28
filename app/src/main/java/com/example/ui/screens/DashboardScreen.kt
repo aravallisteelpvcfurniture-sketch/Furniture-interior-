@@ -1,13 +1,6 @@
 package com.example.ui.screens
 
-import android.os.Build
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,12 +21,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -49,6 +40,7 @@ import com.example.R
 import com.example.localization.AppLanguage
 import com.example.localization.menuStringsFor
 import com.example.ui.components.BusinessLogoAvatar
+import com.example.ui.components.MorningGloryHorizontalGradient
 import com.example.ui.components.RedNumericBadge
 import com.example.ui.components.ReminderBellBadgeButton
 import com.example.ui.theme.*
@@ -274,7 +266,7 @@ fun DashboardScreen(
         )
     }
 
-    // Exact 7 requested quick-action tiles — NO Profile tile, NO PDF Bills tile, NO extras
+    // Exact 7 requested quick-action tiles ONLY
     val primaryQuickTiles = remember(ds) {
         listOf(
             DashboardQuickTile(ds.tileRailing, Icons.Filled.Straighten, MorningGloryBlueDark, SoftSkySurface, AppRoutes.MEASUREMENTS),
@@ -303,18 +295,16 @@ fun DashboardScreen(
             .background(MaterialTheme.colorScheme.background)
             .testTag("dashboard_screen")
     ) {
-        // 1. FIXED Merged Curved Hero Header (Pinned — NO vertical scroll, NO search bar, NO subtitle)
-        FixedMergedCurvedHeroHeader(
+        // 1. Pinned / Fixed Curved Top Header (SEPARATE from Hero card — NO subtitle, NO search bar)
+        FixedCurvedTopHeader(
             shopTitle = ds.brandTitle,
             customLogoPath = profile.customLogoPath,
             unreadCount = unreadReminderCount,
-            slides = heroSlides,
             onProfileClick = { onNavigateToRoute(AppRoutes.BACKUP) },
-            onBellClick = onBellClick,
-            onCtaClick = { route -> onNavigateToRoute(route) }
+            onBellClick = onBellClick
         )
 
-        // Scrollable body underneath the pinned merged curved header
+        // Scrollable Dashboard Body with clear vertical gap below the fixed header
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -322,7 +312,16 @@ fun DashboardScreen(
             contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 2. 2x2 Compact High-Contrast KPI Grid
+            // 2. Separate Rounded Architectural Hero Card
+            item {
+                SeparateRoundedHeroCard(
+                    slides = heroSlides,
+                    onCtaClick = { route -> onNavigateToRoute(route) },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+
+            // 3. 2x2 Compact High-Contrast KPI Grid
             item {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -385,7 +384,7 @@ fun DashboardScreen(
                 }
             }
 
-            // 3. Exact 7 Quick-Action Tiles (3 + 3 grid + featured AI Shop Assistant card)
+            // 4. Exact 7 Quick-Action Tiles (3 + 3 grid + featured AI Shop Assistant card)
             item {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -420,7 +419,7 @@ fun DashboardScreen(
                 }
             }
 
-            // 4. Compact Reminders Section with Snooze 1h & Mark Done
+            // 5. Reminders List with Instant "Mark Done" & "Snooze 1h"
             item {
                 Row(
                     modifier = Modifier
@@ -508,279 +507,244 @@ fun DashboardScreen(
 }
 
 /**
- * Fixed, pinned top header merged with the Hero banner into one unified Blue + Morning Glory band
- * with a curved bottom edge, subtle motion-blurred architectural photography overlay,
- * circular gold "AS" monogram, "Aravalli Steel & PVC" title ONLY (no subtitle), red-badged bell,
- * hero copy, brushed gold "New Estimate ->" button, and interactive slide dots.
+ * Pinned/fixed curved Blue + Morning Glory top header.
+ * Strictly displays ONLY: gold "AS" monogram, "Aravalli Steel & PVC" title (no subtitle),
+ * and notification bell with crisp red dynamic badge. NO search bar.
  */
 @Composable
-private fun FixedMergedCurvedHeroHeader(
+private fun FixedCurvedTopHeader(
     shopTitle: String,
     customLogoPath: String?,
     unreadCount: Int,
-    slides: List<HeroSlide>,
     onProfileClick: () -> Unit,
-    onBellClick: () -> Unit,
-    onCtaClick: (String) -> Unit
+    onBellClick: () -> Unit
+) {
+    val headerShape = RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 8.dp,
+                shape = headerShape,
+                ambientColor = MorningGloryBlueDark.copy(alpha = 0.28f),
+                spotColor = MorningGloryBlueDark.copy(alpha = 0.36f)
+            )
+            .clip(headerShape)
+            .background(MorningGloryHorizontalGradient)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("dashboard_fixed_header")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .border(2.dp, BrushedGold, CircleShape)
+                    .clickable(onClick = onProfileClick)
+                    .testTag("dashboard_header_logo")
+            ) {
+                BusinessLogoAvatar(
+                    customLogoPath = customLogoPath,
+                    contentDescription = shopTitle,
+                    size = 44.dp,
+                    showCameraButton = false
+                )
+            }
+            Text(
+                text = shopTitle,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onProfileClick)
+                    .testTag("dashboard_header_title")
+            )
+            ReminderBellBadgeButton(
+                dueCount = unreadCount,
+                onClick = onBellClick,
+                iconTint = Color.White,
+                showContainer = true
+            )
+        }
+    }
+}
+
+/**
+ * Separate rounded architectural Hero card positioned below the fixed top header with a clear gap.
+ */
+@Composable
+private fun SeparateRoundedHeroCard(
+    slides: List<HeroSlide>,
+    onCtaClick: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val pagerState = rememberPagerState(pageCount = { slides.size })
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     val scope = rememberCoroutineScope()
 
-    // Subtle slow Ken Burns motion on the architectural backdrop (100% offline, zero video errors)
-    val motionTransition = rememberInfiniteTransition(label = "hero_arch_motion")
-    val backdropScale by motionTransition.animateFloat(
-        initialValue = 1.04f,
-        targetValue = 1.13f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "backdrop_scale"
-    )
-    val backdropOffsetX by motionTransition.animateFloat(
-        initialValue = -12f,
-        targetValue = 12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 15000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "backdrop_offset_x"
-    )
-
     LaunchedEffect(pagerState, isDragged, slides.size) {
         if (slides.size <= 1) return@LaunchedEffect
         while (!isDragged) {
-            delay(5000)
+            delay(4800)
             val next = (pagerState.currentPage + 1) % slides.size
             pagerState.animateScrollToPage(next)
         }
     }
 
-    val headerShape = RoundedCornerShape(bottomStart = 30.dp, bottomEnd = 30.dp)
-
-    Box(
-        modifier = Modifier
+    Card(
+        modifier = modifier
             .fillMaxWidth()
-            .shadow(
-                elevation = 10.dp,
-                shape = headerShape,
-                ambientColor = MorningGloryBlueDark.copy(alpha = 0.35f),
-                spotColor = MorningGloryBlueDark.copy(alpha = 0.42f)
-            )
-            .clip(headerShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(MorningGloryBlueDark, MorningGloryBlue, MorningGlorySky)
-                )
-            )
-            .testTag("dashboard_merged_hero_header")
+            .testTag("dashboard_hero_card"),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.2.dp, BrushedGold.copy(alpha = 0.65f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
-        // Subtle motion-blurred architectural background pager filling the entire merged band
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.matchParentSize()
-        ) { page ->
-            val slide = slides[page]
-            val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.blur(radius = 2.5.dp)
-            } else {
-                Modifier
-            }
-            Box(modifier = Modifier.fillMaxSize()) {
-                Image(
-                    painter = painterResource(id = slide.imageRes),
-                    contentDescription = slide.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = backdropScale
-                            scaleY = backdropScale
-                            translationX = backdropOffsetX
-                        }
-                        .then(blurMod)
-                )
-                // Blue + Morning Glory translucent overlay for unmistakable theme identity & contrast
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    MorningGloryBlueDark.copy(alpha = 0.90f),
-                                    MorningGloryBlue.copy(alpha = 0.72f),
-                                    MorningGlorySky.copy(alpha = 0.56f)
-                                )
-                            )
-                        )
-                )
-                // Extra subtle bottom vignette so CTA & dots pop cleanly
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    MorningGloryBlueDark.copy(alpha = 0.30f),
-                                    Color.Transparent,
-                                    MorningGloryBlueDark.copy(alpha = 0.52f)
-                                )
-                            )
-                        )
-                )
-            }
-        }
-
-        // Foreground: Top bar row (AS logo + title ONLY + red-badged bell) + Hero overlay
-        val currentSlide = slides.getOrElse(pagerState.currentPage) { slides.first() }
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .height(174.dp)
         ) {
-            // Top Row — Circular Gold AS monogram, title ONLY (NO subtitle), red-badged Bell
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .border(2.dp, BrushedGold, CircleShape)
-                        .clickable(onClick = onProfileClick)
-                        .testTag("dashboard_header_logo")
-                ) {
-                    BusinessLogoAvatar(
-                        customLogoPath = customLogoPath,
-                        contentDescription = shopTitle,
-                        size = 44.dp,
-                        showCameraButton = false
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val slide = slides[page]
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Image(
+                        painter = painterResource(id = slide.imageRes),
+                        contentDescription = slide.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
-                }
-                Text(
-                    text = shopTitle,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(onClick = onProfileClick)
-                        .testTag("dashboard_header_title")
-                )
-                ReminderBellBadgeButton(
-                    dueCount = unreadCount,
-                    onClick = onBellClick,
-                    iconTint = Color.White,
-                    showContainer = true
-                )
-            }
-
-            // Hero Overlay Content
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(0.92f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = currentSlide.title,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 20.sp,
-                            lineHeight = 25.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        ),
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = currentSlide.subtitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = SoftSkySurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Interactive slide dots
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.testTag("hero_slide_dots")
-                    ) {
-                        repeat(slides.size) { index ->
-                            val selected = pagerState.currentPage == index
-                            val dotWidth by animateDpAsState(
-                                targetValue = if (selected) 22.dp else 8.dp,
-                                label = "hero_dot_width"
+                    // Blue + Morning Glory gradient scrim over architectural photo
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        MorningGloryBlueDark.copy(alpha = 0.90f),
+                                        MorningGloryBlue.copy(alpha = 0.68f),
+                                        MorningGlorySky.copy(alpha = 0.25f)
+                                    )
+                                )
                             )
-                            Box(
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(0.86f),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = slide.title,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 19.sp,
+                                    lineHeight = 24.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = slide.subtitle,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = SoftSkySurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Spacer(modifier = Modifier.width(88.dp))
+                            Button(
+                                onClick = { onCtaClick(slide.targetRoute) },
+                                shape = RoundedCornerShape(999.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = BrushedGold,
+                                    contentColor = OnBrushedGold
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(
+                                    defaultElevation = 3.dp,
+                                    pressedElevation = 1.dp
+                                ),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clickable {
-                                        scope.launch { pagerState.animateScrollToPage(index) }
-                                    },
-                                contentAlignment = Alignment.Center
+                                    .heightIn(min = 48.dp)
+                                    .testTag("hero_new_estimate_cta")
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .height(6.dp)
-                                        .width(dotWidth)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (selected) BrushedGold else Color.White.copy(alpha = 0.50f)
-                                        )
+                                Text(
+                                    text = slide.ctaLabel,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
                     }
+                }
+            }
 
-                    // Brushed Gold "New Estimate ->" CTA Button
-                    Button(
-                        onClick = { onCtaClick(currentSlide.targetRoute) },
-                        shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BrushedGold,
-                            contentColor = OnBrushedGold
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(
-                            defaultElevation = 4.dp,
-                            pressedElevation = 1.dp
-                        ),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+            // Interactive slide dots anchored bottom-left
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 16.dp, bottom = 14.dp)
+                    .testTag("hero_slide_dots"),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(slides.size) { index ->
+                    val selected = pagerState.currentPage == index
+                    val dotWidth by animateDpAsState(
+                        targetValue = if (selected) 22.dp else 8.dp,
+                        label = "hero_dot_width"
+                    )
+                    Box(
                         modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("hero_new_estimate_cta")
+                            .minimumInteractiveComponentSize()
+                            .clickable {
+                                scope.launch { pagerState.animateScrollToPage(index) }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = currentSlide.ctaLabel,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(dotWidth)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) BrushedGold else Color.White.copy(alpha = 0.55f)
+                                )
                         )
                     }
                 }

@@ -14,6 +14,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,6 +56,7 @@ import com.example.localization.menuStringsFor
 import com.example.localization.stringsFor
 import com.example.reminders.ReminderNotificationHelper
 import com.example.ui.components.AluminiumDomalCuttingDialog
+import com.example.ui.components.AnimatedLogoSplashScreen
 import com.example.ui.components.EspressoFloatingPillBottomNav
 import com.example.ui.components.EspressoTopBar
 import com.example.ui.components.PillNavTab
@@ -104,10 +108,10 @@ class MainActivity : ComponentActivity() {
         // Create dedicated business reminders notification channel safely on startup
         ReminderNotificationHelper.ensureChannel(this)
         pendingNotificationRoute.value = ReminderNotificationHelper.extractTargetRoute(intent)
-        // Edge-to-edge with crisp white status-bar icons directly over the Blue + Morning Glory header
+        // Edge-to-edge with crisp white status-bar and nav-bar icons over the Blue + Morning Glory splash & header
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
         setContent {
             val targetRoute by pendingNotificationRoute
@@ -134,6 +138,7 @@ fun AravalliXSaleRoot(
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as Application
+    var showSplash by rememberSaveable { mutableStateOf(true) }
     val isFirebaseAvailable = remember(context) {
         try {
             FirebaseApp.getApps(context).isNotEmpty() || FirebaseApp.initializeApp(context) != null
@@ -142,13 +147,22 @@ fun AravalliXSaleRoot(
         }
     }
 
-    if (!isFirebaseAvailable) {
-        // Offline-only fallback when an APK is built externally without google-services.json:
-        // keeps all Room offline features 100% usable instead of crashing on launch.
-        val offlineUid = "local_offline_shop"
-        key(offlineUid) {
-            val viewModel: ShopViewModel = viewModel(
-                key = offlineUid,
+    Crossfade(
+        targetState = showSplash,
+        animationSpec = tween(durationMillis = 450),
+        label = "launch_splash_crossfade"
+    ) { displayingSplash ->
+        if (displayingSplash) {
+            AnimatedLogoSplashScreen(
+                onFinished = { showSplash = false }
+            )
+        } else if (!isFirebaseAvailable) {
+            // Offline-only fallback when an APK is built externally without google-services.json:
+            // keeps all Room offline features 100% usable instead of crashing on launch.
+            val offlineUid = "local_offline_shop"
+            key(offlineUid) {
+                val viewModel: ShopViewModel = viewModel(
+                    key = offlineUid,
                 factory = viewModelFactory {
                     initializer {
                         val db = AravalliDatabase.getInstance(app)
@@ -170,68 +184,68 @@ fun AravalliXSaleRoot(
                     onNotificationRouteHandled = onNotificationRouteHandled,
                     onSignedOut = {}
                 )
+                }
             }
-        }
-        return
-    }
+        } else {
+            val auth = remember { Firebase.auth }
+            var currentUser by remember { mutableStateOf(auth.currentUser) }
+            var authScreenLanguage by remember { mutableStateOf(AppLanguage.HI) }
 
-    val auth = remember { Firebase.auth }
-    var currentUser by remember { mutableStateOf(auth.currentUser) }
-    var authScreenLanguage by remember { mutableStateOf(AppLanguage.HI) }
-
-    DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
-        }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
-    }
-
-    val user = currentUser
-    if (user == null) {
-        AravalliXSaleTheme(darkTheme = false, language = authScreenLanguage) {
-            CompositionLocalProvider(LocalAppStrings provides stringsFor(authScreenLanguage)) {
-                AuthScreen(
-                    language = authScreenLanguage,
-                    onToggleLanguage = {
-                        authScreenLanguage = when (authScreenLanguage) {
-                            AppLanguage.HI -> AppLanguage.EN
-                            AppLanguage.EN -> AppLanguage.GU
-                            AppLanguage.GU -> AppLanguage.HI
-                        }
-                    },
-                    onAuthSuccess = {
-                        currentUser = auth.currentUser
-                    }
-                )
+            DisposableEffect(auth) {
+                val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                    currentUser = firebaseAuth.currentUser
+                }
+                auth.addAuthStateListener(listener)
+                onDispose { auth.removeAuthStateListener(listener) }
             }
-        }
-    } else {
-        key(user.uid) {
-            val viewModel: ShopViewModel = viewModel(
-                key = user.uid,
-                factory = viewModelFactory {
-                    initializer {
-                        val db = AravalliDatabase.getInstance(app)
-                        val sync = FirestoreSyncManager(app, db)
-                        val repo = ShopRepository(app, db, sync)
-                        ShopViewModel(
-                            repository = repo,
-                            currentUserId = user.uid,
-                            userDisplayName = user.displayName ?: "Harish bhai Patel & Dinesh bhai Patel"
+
+            val user = currentUser
+            if (user == null) {
+                AravalliXSaleTheme(darkTheme = false, language = authScreenLanguage) {
+                    CompositionLocalProvider(LocalAppStrings provides stringsFor(authScreenLanguage)) {
+                        AuthScreen(
+                            language = authScreenLanguage,
+                            onToggleLanguage = {
+                                authScreenLanguage = when (authScreenLanguage) {
+                                    AppLanguage.HI -> AppLanguage.EN
+                                    AppLanguage.EN -> AppLanguage.GU
+                                    AppLanguage.GU -> AppLanguage.HI
+                                }
+                            },
+                            onAuthSuccess = {
+                                currentUser = auth.currentUser
+                            }
                         )
                     }
                 }
-            )
-            val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
-            val activeLanguage by viewModel.language.collectAsStateWithLifecycle()
-            AravalliXSaleTheme(darkTheme = isDarkMode, language = activeLanguage) {
-                AuthenticatedShopShell(
-                    viewModel = viewModel,
-                    pendingNotificationRoute = pendingNotificationRoute,
-                    onNotificationRouteHandled = onNotificationRouteHandled,
-                    onSignedOut = { currentUser = null }
-                )
+            } else {
+                key(user.uid) {
+                    val viewModel: ShopViewModel = viewModel(
+                        key = user.uid,
+                        factory = viewModelFactory {
+                            initializer {
+                                val db = AravalliDatabase.getInstance(app)
+                                val sync = FirestoreSyncManager(app, db)
+                                val repo = ShopRepository(app, db, sync)
+                                ShopViewModel(
+                                    repository = repo,
+                                    currentUserId = user.uid,
+                                    userDisplayName = user.displayName ?: "Harish bhai Patel & Dinesh bhai Patel"
+                                )
+                            }
+                        }
+                    )
+                    val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
+                    val activeLanguage by viewModel.language.collectAsStateWithLifecycle()
+                    AravalliXSaleTheme(darkTheme = isDarkMode, language = activeLanguage) {
+                        AuthenticatedShopShell(
+                            viewModel = viewModel,
+                            pendingNotificationRoute = pendingNotificationRoute,
+                            onNotificationRouteHandled = onNotificationRouteHandled,
+                            onSignedOut = { currentUser = null }
+                        )
+                    }
+                }
             }
         }
     }
@@ -493,7 +507,8 @@ private fun AuthenticatedShopShell(
                         composable(AppRoutes.MORE) {
                             MoreToolsScreen(
                                 viewModel = viewModel,
-                                onNavigateToRoute = { navigateTo(it) }
+                                onNavigateToRoute = { navigateTo(it) },
+                                onSignedOut = onSignedOut
                             )
                         }
                         composable(AppRoutes.REPORTS) {
